@@ -1,6 +1,6 @@
 # Continuous integration
 
-Workflow: `.github/workflows/ci.yml`. It runs on a push to `restart/phase0`
+Workflow: `.github/workflows/ci.yml`. It runs on a push to `main`
 and on pull requests. Branch protection is not configured in this
 repository; see `docs/owner-steps.md`.
 
