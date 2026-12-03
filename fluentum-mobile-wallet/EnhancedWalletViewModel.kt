@@ -80,12 +80,12 @@ class EnhancedWalletViewModel : ViewModel() {
         }
     }
     
-    fun importValidatorWallet() {
+    fun importValidatorWallet(privateKeyBase64: String) {
         viewModelScope.launch {
             _validatorWalletState.value = WalletResult.Loading
             try {
                 val validatorWallet = validatorImport.createValidatorWallet(
-                    ValidatorWalletImport.VALIDATOR_PRIVATE_KEY,
+                    privateKeyBase64,
                     "Fluentum Validator"
                 )
                 currentWallet = validatorWallet.wallet

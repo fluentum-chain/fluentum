@@ -29,6 +29,30 @@ print_warning() {
     echo -e "${YELLOW}[WARNING]${NC} $1"
 }
 
+# Install a key file the operator already generated. Never prints or embeds key material.
+install_operator_key() {
+    local dest="$1"
+    local src="$2"
+    local label="$3"
+    local env_name="$4"
+    if [ -f "$dest" ]; then
+        chmod 600 "$dest"
+        print_success "$label already present"
+        return 0
+    fi
+    if [ -n "$src" ] && [ -f "$src" ]; then
+        cp "$src" "$dest"
+        chmod 600 "$dest"
+        print_success "Installed $label from $env_name"
+        return 0
+    fi
+    print_error "Missing $label."
+    print_error "Generate keys with: fluentumd init \"$CURRENT_NODE\" --chain-id $CHAIN_ID --home \"$FLUENTUM_HOME\""
+    print_error "Or set $env_name to the path of a key file produced by that init command."
+    exit 1
+}
+
+
 # Get current server IP
 CURRENT_IP=$(curl -s ifconfig.me 2>/dev/null || echo "unknown")
 print_status "Current server IP: $CURRENT_IP"
@@ -121,44 +145,17 @@ else
 }
 EOF
 
-    # Create a minimal node key file
-    print_status "Creating node key..."
-    cat > "$FLUENTUM_HOME/config/node_key.json" << 'EOF'
-{
-  "priv_key": {
-    "type": "tendermint/PrivKeyEd25519",
-    "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-  }
-}
-EOF
-        
-    # Instead of creating invalid key files, let's generate proper ones
-    print_status "Generating proper validator keys..."
-    
-    # Use fluentumd to generate keys properly
+    # Keys come from `fluentumd init` or from operator-supplied files.
+    # This script never writes key material.
+    print_status "Generating keys with fluentumd init..."
     if fluentumd init "$CURRENT_NODE" --chain-id $CHAIN_ID --home "$FLUENTUM_HOME" --overwrite 2>/dev/null; then
         print_success "Node initialized successfully with fluentumd init --overwrite"
     else
-        print_warning "fluentumd init still failed, creating minimal setup..."
-        
-        # Create a minimal validator key file with proper structure
-    print_status "Creating validator key..."
-    cat > "$FLUENTUM_HOME/config/priv_validator_key.json" << 'EOF'
-{
-  "address": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-  "pub_key": {
-    "type": "tendermint/PubKeyEd25519",
-    "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-  },
-  "priv_key": {
-    "type": "tendermint/PrivKeyEd25519",
-    "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-  }
-}
-EOF
+        print_warning "fluentumd init failed. Expecting operator-supplied key files."
+        install_operator_key "$FLUENTUM_HOME/config/node_key.json" "${FLUENTUM_NODE_KEY_FILE:-}" "node key" "FLUENTUM_NODE_KEY_FILE"
+        install_operator_key "$FLUENTUM_HOME/config/priv_validator_key.json" "${FLUENTUM_VALIDATOR_KEY_FILE:-}" "validator key" "FLUENTUM_VALIDATOR_KEY_FILE"
 
-        # Create validator state file with proper structure
-    cat > "$FLUENTUM_HOME/data/priv_validator_state.json" << 'EOF'
+        cat > "$FLUENTUM_HOME/data/priv_validator_state.json" << 'EOF'
 {
   "height": 0,
   "round": 0,
@@ -166,7 +163,7 @@ EOF
 }
 EOF
     fi
-        
+
     print_success "Node setup completed with manual method"
 fi
 

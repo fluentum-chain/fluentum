@@ -59,13 +59,6 @@ class ValidatorWalletImport {
         )
     }
     
-    companion object {
-        // Your validator's private key from priv_validator_key.json
-        const val VALIDATOR_PRIVATE_KEY = "N7DB9x6XIjaTq0cjVJjszrGGHXRRY6N3jrTnSQye8If5mDLiRrb0E16ziCuGORjSZi7aUCfUG+G3GmMsrKyWTw=="
-        
-        // Your validator's address
-        const val VALIDATOR_ADDRESS = "fluentum1repgx0ynpf7kjr2cmmptv483w3xhvpslrzsc0q"
-    }
 }
 
 data class ValidatorWallet(

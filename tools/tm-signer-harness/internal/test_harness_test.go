@@ -1,6 +1,7 @@
 package internal
 
 import (
+	"encoding/base64"
 	"fmt"
 	"os"
 	"testing"
@@ -17,25 +18,35 @@ import (
 )
 
 const (
-	keyFileContents = `{
-	"address": "D08FCA3BA74CF17CBFC15E64F9505302BB0E2748",
-	"pub_key": {
-		"type": "tendermint/PubKeyEd25519",
-		"value": "ZCsuTjaczEyon70nmKxwvwu+jqrbq5OH3yQjcK0SFxc="
-		},
-	"priv_key": {
-		"type": "tendermint/PrivKeyEd25519",
-		"value": "8O39AkQsoe1sBQwud/Kdul8lg8K9SFsql9aZvwXQSt1kKy5ONpzMTKifvSeYrHC/C76Oqturk4ffJCNwrRIXFw=="
-	}
-}`
-
 	stateFileContents = `{
 	"height": "0",
 	"round": 0,
 	"step": 0
 }`
 
-	genesisFileContents = `{
+	defaultConnDeadline = 100
+)
+
+// validatorKeyAndGenesis builds a matching validator key file and genesis
+// document at runtime. Key bytes are not stored in source.
+func validatorKeyAndGenesis() (keyJSON, genesisJSON string) {
+	priv := ed25519.GenPrivKey()
+	pub := priv.PubKey().(ed25519.PubKey)
+	addr := pub.Address().String()
+	pubB64 := base64.StdEncoding.EncodeToString(pub.Bytes())
+	privB64 := base64.StdEncoding.EncodeToString(priv.Bytes())
+	keyJSON = fmt.Sprintf(`{
+	"address": "%s",
+	"pub_key": {
+		"type": "tendermint/PubKeyEd25519",
+		"value": "%s"
+		},
+	"priv_key": {
+		"type": "tendermint/PrivKeyEd25519",
+		"value": "%s"
+	}
+}`, addr, pubB64, privB64)
+	genesisJSON = fmt.Sprintf(`{
 	"genesis_time": "2019-01-15T11:56:34.8963Z",
 	"chain_id": "test-chain-0XwP5E",
 	"consensus_params": {
@@ -57,20 +68,19 @@ const (
 	},
 	"validators": [
 		{
-		"address": "D08FCA3BA74CF17CBFC15E64F9505302BB0E2748",
+		"address": "%s",
 		"pub_key": {
 			"type": "tendermint/PubKeyEd25519",
-			"value": "ZCsuTjaczEyon70nmKxwvwu+jqrbq5OH3yQjcK0SFxc="
+			"value": "%s"
 		},
 		"power": "10",
 		"name": ""
 		}
 	],
 	"app_hash": ""
-}`
-
-	defaultConnDeadline = 100
-)
+}`, addr, pubB64)
+	return keyJSON, genesisJSON
+}
 
 func TestRemoteSignerTestHarnessMaxAcceptRetriesReached(t *testing.T) {
 	cfg := makeConfig(t, 1, 2)
@@ -166,11 +176,12 @@ func harnessTest(t *testing.T, signerServerMaker func(th *TestHarness) *privval.
 }
 
 func makeConfig(t *testing.T, acceptDeadline, acceptRetries int) TestHarnessConfig {
+	keyJSON, genesisJSON := validatorKeyAndGenesis()
 	return TestHarnessConfig{
 		BindAddr:         privval.GetFreeLocalhostAddrPort(),
-		KeyFile:          makeTempFile("tm-testharness-keyfile", keyFileContents),
+		KeyFile:          makeTempFile("tm-testharness-keyfile", keyJSON),
 		StateFile:        makeTempFile("tm-testharness-statefile", stateFileContents),
-		GenesisFile:      makeTempFile("tm-testharness-genesisfile", genesisFileContents),
+		GenesisFile:      makeTempFile("tm-testharness-genesisfile", genesisJSON),
 		AcceptDeadline:   time.Duration(acceptDeadline) * time.Millisecond,
 		ConnDeadline:     time.Duration(defaultConnDeadline) * time.Millisecond,
 		AcceptRetries:    acceptRetries,
