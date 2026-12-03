@@ -14,10 +14,10 @@ These are repository settings or tags. This branch does not change them.
    off until the owner enables it. `SECURITY.md` says how to report until
    then. Do not ask reporters to file a public issue that contains exploit
    detail.
-4. GitHub Actions. The workflow runs on a push to `restart/phase0`. If
-   Actions are disabled for the repository, or fork pull requests need a
-   manual approval policy, the owner sets that in the Actions settings.
-   This branch does not change those settings.
+4. GitHub Actions. The workflow runs on a push to `main` and on pull
+   requests. If Actions are disabled for the repository, or fork pull
+   requests need a manual approval policy, the owner sets that in the
+   Actions settings.
 5. History. The clone still contains the old tree in git history, including
    keys that `SECURITY.md` treats as compromised. Rewriting that history is
    not part of this branch.

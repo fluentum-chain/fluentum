@@ -140,10 +140,8 @@ sudo bash /tmp/install-node.sh install /usr/local/bin/fluentumd
 sudo bash /tmp/init-node.sh --ip INTERNAL_IP --moniker validator-1
 ```
 
-The live testnet used 10,000,000 FLUMX of stake per validator, not the
-smaller default in `init-node.sh`. Override that default when rebuilding
-this network so the gentx matches the genesis parameters in the section
-below.
+`init-node.sh` defaults to 10,000,000 FLUMX of stake and account balance
+per validator, matching the live genesis.
 
 `init-node.sh` prints two lines and nothing else on stdout:
 
@@ -185,18 +183,19 @@ below are documentation examples only.
 ```
 
 ```bash
-bash scripts/gcp/assemble-genesis.sh gcp-bundle/validators.json --out gcp-bundle/out
+bash scripts/gcp/assemble-genesis.sh gcp-bundle/validators.json \
+  --reserve-address RESERVE_ADDRESS \
+  --out gcp-bundle/out
 ```
 
 This writes `gcp-bundle/out/genesis.json` and
 `gcp-bundle/out/persistent_peers.txt`. The same genesis file goes to every
 VM. The peers file is one line, `node_id@ip:26656` for all four.
 
-The script defaults still use a 1,000,000 FLUMX balance per validator.
-The live genesis does not. After collect-gentxs, set the parameters in
-the next section (total supply, inflation, mint `max_supply`, the
-960,000,000 FLUMX reserve account, and 10,000,000 FLUMX per validator)
-before copying genesis to the VMs. Do not commit the resulting files.
+The script now applies the live genesis parameters: 10,000,000 FLUMX per
+validator, a 960,000,000 FLUMX reserve account (the address is passed
+in, not stored in this repository), inflation 0, and mint `max_supply`
+equal to the 1,000,000,000 FLUMX total. Do not commit the resulting files.
 
 ## 6. Install genesis on each VM
 

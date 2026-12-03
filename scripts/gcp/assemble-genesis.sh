@@ -6,20 +6,26 @@ set -euo pipefail
 
 CHAIN_ID=fluentum-testnet-1
 DENOM=uflumx
-BALANCE="1000000000000${DENOM}"
+# Live testnet amounts (1 flumx = 1_000_000 uflumx):
+# 10,000,000 FLUMX per validator, 960,000,000 FLUMX reserve, 1B total.
+BALANCE="10000000000000${DENOM}"
+RESERVE_BALANCE="960000000000000${DENOM}"
+TOTAL_SUPPLY="1000000000000000"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BIN="${FLUENTUMD:-$ROOT/build/fluentumd}"
 OUT="$ROOT/build/gcp-testnet"
 INPUT=""
+RESERVE_ADDR=""
 
 usage() {
-  echo "usage: assemble-genesis.sh validators.json [--out DIR]" >&2
+  echo "usage: assemble-genesis.sh validators.json --reserve-address ADDR [--out DIR]" >&2
   exit 2
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --out) OUT="$2"; shift 2 ;;
+    --reserve-address) RESERVE_ADDR="$2"; shift 2 ;;
     -h|--help) usage ;;
     *)
       if [[ -n "$INPUT" ]]; then
@@ -31,8 +37,12 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ -z "$INPUT" || ! -f "$INPUT" ]]; then
+if [[ -z "$INPUT" || ! -f "$INPUT" || -z "$RESERVE_ADDR" ]]; then
   usage
+fi
+if [[ ! "$RESERVE_ADDR" =~ ^flu1[0-9a-z]{38,60}$ || "$RESERVE_ADDR" == fluval* ]]; then
+  echo "reserve-address must be a flu account address" >&2
+  exit 1
 fi
 if [[ ! -x "$BIN" ]]; then
   echo "fluentumd not found at $BIN (set FLUENTUMD or run make build)" >&2
@@ -139,12 +149,13 @@ PY
 while read -r addr; do
   "$BIN" genesis add-genesis-account "$addr" "$BALANCE" --home "$WORK/home" >/dev/null
 done <"$WORK/addresses.txt"
+"$BIN" genesis add-genesis-account "$RESERVE_ADDR" "$RESERVE_BALANCE" --home "$WORK/home" >/dev/null
 
 "$BIN" genesis collect-gentxs --home "$WORK/home" >/dev/null 2>&1
 
-python3 - "$WORK/home/config/genesis.json" "$CHAIN_ID" <<'PY'
+python3 - "$WORK/home/config/genesis.json" "$CHAIN_ID" "$TOTAL_SUPPLY" "$DENOM" <<'PY'
 import json, sys
-path, chain = sys.argv[1:]
+path, chain, total, denom = sys.argv[1:]
 doc = json.load(open(path))
 if doc.get("chain_id") != chain:
     sys.stderr.write("collected genesis has the wrong chain id\n")
@@ -154,6 +165,36 @@ gentxs = genutil.get("gen_txs") or genutil.get("gentxs") or []
 if len(gentxs) != 4:
     sys.stderr.write(f"expected 4 gentxs, found {len(gentxs)}\n")
     sys.exit(1)
+zero = "0.000000000000000000"
+mint = doc["app_state"]["mint"]
+mint["minter"]["inflation"] = zero
+mint["minter"]["annual_provisions"] = zero
+mint["params"]["mint_denom"] = denom
+mint["params"]["inflation_rate_change"] = zero
+mint["params"]["inflation_max"] = zero
+mint["params"]["inflation_min"] = zero
+mint["params"]["max_supply"] = total
+bank = doc["app_state"]["bank"]
+amount = 0
+for acc in bank.get("balances") or []:
+    for coin in acc.get("coins") or []:
+        if coin.get("denom") == denom:
+            amount += int(coin["amount"])
+if str(amount) != total:
+    sys.stderr.write(f"bank balances total {amount}, expected {total}\n")
+    sys.exit(1)
+supply = bank.get("supply") or []
+found = False
+for coin in supply:
+    if coin.get("denom") == denom:
+        coin["amount"] = total
+        found = True
+        break
+if not found:
+    supply.append({"amount": total, "denom": denom})
+bank["supply"] = supply
+json.dump(doc, open(path, "w"))
+open(path, "a").write("\n")
 PY
 
 mkdir -p "$OUT"
