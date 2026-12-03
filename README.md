@@ -1,4 +1,4 @@
-Project status: on hold. This is an experimental prototype, not production or mainnet ready.
+Project status: revived, in early development. The next step is a local devnet. This is an experimental prototype, not production or mainnet ready, and the FLUMX token has never been deployed.
 
 This tree is derived from Tendermint v0.34. The versions in `go.mod` are CometBFT v0.38.17 and Cosmos SDK v0.53.0. ZK-rollups, quantum-resistant Dilithium signatures in consensus, DPoS staking, EVM/SVM bridges, and 10k TPS are planned/experimental, not implemented.
 
