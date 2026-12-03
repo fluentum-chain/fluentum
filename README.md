@@ -1,3 +1,7 @@
+Project status: on hold. This is an experimental prototype, not production or mainnet ready.
+
+This tree is derived from Tendermint v0.34. The versions in `go.mod` are CometBFT v0.38.17 and Cosmos SDK v0.53.0. ZK-rollups, quantum-resistant Dilithium signatures in consensus, DPoS staking, EVM/SVM bridges, and 10k TPS are planned/experimental, not implemented.
+
 ![FLUMX Logo](./flumx-logo.png)
 
 # Fluentum Core
@@ -6,9 +10,8 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)](LICENSE)
 [![Commits](https://img.shields.io/badge/Commits-8,761+-orange.svg)](https://github.com/fluentum-chain/fluentum/commits/main)
 [![Code Size](https://img.shields.io/badge/Size-~150MB-lightgrey.svg)](https://github.com/fluentum-chain/fluentum)
-[![CometBFT](https://img.shields.io/badge/CometBFT-v0.38.6-blue.svg)](https://cometbft.com/)
-[![Cosmos SDK](https://img.shields.io/badge/Cosmos%20SDK-v0.50.6-green.svg)](https://cosmos.network/)
-[![Mainnet Ready](https://img.shields.io/badge/Mainnet-Ready-brightgreen.svg)](FINAL_CHECKLIST.md)
+[![CometBFT](https://img.shields.io/badge/CometBFT-v0.38.17-blue.svg)](https://cometbft.com/)
+[![Cosmos SDK](https://img.shields.io/badge/Cosmos%20SDK-v0.53.0-green.svg)](https://cosmos.network/)
 
 > **⚠️ NOTICE: This codebase is now fully migrated to CometBFT v0.38+ and ABCI 2.0 (ABCI++).**
 >
@@ -18,30 +21,30 @@
 > - If you are upgrading from Tendermint/ABCI 1.0, **read the migration notes below** and update your application, tests, and integrations accordingly.
 > - See the [Migration Guide](#migration-guide) and [docs/abci/README.md](abci/README.md) for details.
 
-> **Next-Generation Hybrid Blockchain Platform** - High-performance, quantum-resistant, and privacy-enabled blockchain with cross-chain interoperability.
+> Experimental prototype derived from Tendermint v0.34. ZK-rollups, Dilithium signatures in consensus, DPoS staking, EVM/SVM bridges, and 10k TPS are planned/experimental, not implemented.
 
 ## 🚀 Overview
 
-Fluentum Core is a production-ready blockchain platform that combines **Delegated Proof of Stake (DPoS)** with **Zero-Knowledge Rollups (ZK-Rollups)** for unprecedented performance and security. Built on **CometBFT v0.38.6** consensus with quantum-resistant cryptography and cross-chain capabilities.
+Fluentum Core is an experimental prototype built on **CometBFT v0.38.17** and **Cosmos SDK v0.53.0**. The tree is derived from Tendermint v0.34. Delegated Proof of Stake (DPoS) staking, zero-knowledge rollups, quantum-resistant Dilithium signatures in consensus, EVM/SVM bridges, and 10,000+ TPS are planned/experimental, not implemented.
 
 ### Key Differentiators
 
-1. **🔄 Hybrid Consensus**: DPoS + ZK-Rollups for scalability and security
-2. **🔐 Quantum-Resistant**: Post-quantum cryptography (Dilithium signatures)
-3. **🌐 Cross-Chain**: Native interoperability with EVM and SVM chains
-4. **⚡ High Performance**: Optimized for 10,000+ TPS
-5. **🔒 Privacy**: Zero-knowledge proof integration
-6. **🎯 Enterprise Ready**: Production-grade with comprehensive tooling
+1. **🔄 Hybrid Consensus** (planned/experimental, not implemented): DPoS staking + ZK-rollups
+2. **🔐 Quantum-Resistant** (planned/experimental, not implemented): Dilithium signatures in consensus
+3. **🌐 Cross-Chain** (planned/experimental, not implemented): EVM and SVM bridges
+4. **⚡ High Performance** (planned/experimental, not implemented): 10,000+ TPS
+5. **🔒 Privacy** (planned/experimental, not implemented): Zero-knowledge proof integration
+6. **🎯 Tooling**: Prototype scripts and docs. Not production or mainnet ready
 7. **🚀 ABCI++**: Full support for CometBFT's ABCI++ features
 
 ## 🔄 Migration to CometBFT
 
-This project has been successfully migrated from Tendermint Core to **CometBFT v0.38.6** with **Cosmos SDK v0.50.6**. 
+This project has been successfully migrated from Tendermint Core to **CometBFT v0.38.17** with **Cosmos SDK v0.53.0**. 
 
 ### Key Migration Changes
 
-- ✅ **CometBFT v0.38.6**: Drop-in replacement for Tendermint v0.34+ (Go 1.24 compatible)
-- ✅ **Cosmos SDK v0.50.6**: Compatible SDK version for CometBFT v0.38.6
+- ✅ **CometBFT v0.38.17**: Drop-in replacement for Tendermint v0.34+ (Go 1.24 compatible)
+- ✅ **Cosmos SDK v0.53.0**: Compatible SDK version for CometBFT v0.38.17
 - ✅ **cometbft-db v0.9.1**: Compatible database backend
 - ✅ **ABCI++ Support**: `PrepareProposal`, `ProcessProposal`, `ExtendVote`, `VerifyVoteExtension`
 - ✅ **Proposer-Based Timestamps (PBTS)**: Enhanced timestamp handling
@@ -61,7 +64,7 @@ chmod +x scripts/migrate-config.sh
 
 # Manual migration
 go install github.com/cometbft/confix@latest
-confix migrate --home ~/.cometbft --target-version v0.38.6
+confix migrate --home ~/.cometbft --target-version v0.38.17
 ```
 
 For detailed migration instructions, see [Migration Guide](#migration-guide) below.
@@ -77,16 +80,16 @@ For detailed migration instructions, see [Migration Guide](#migration-guide) bel
 | **Directories** | 319 |
 | **Git Commits** | 8,761+ |
 | **Languages** | Go (82.2%), Solidity (2.6%), TeX (6.7%) |
-| **CometBFT Version** | v0.38.6 |
-| **Cosmos SDK Version** | v0.50.6 |
+| **CometBFT Version** | v0.38.17 |
+| **Cosmos SDK Version** | v0.53.0 |
 | **cometbft-db Version** | v0.9.1 |
 
 ### Architecture Components
 
 ```
 fluentum/
-├── 📁 consensus/          # Hybrid consensus (DPoS + ZK-Rollups)
-├── 📁 crypto/             # Quantum-resistant cryptography
+├── 📁 consensus/          # CometBFT consensus (DPoS and ZK-rollups are planned/experimental, not implemented)
+├── 📁 crypto/             # Ed25519 and secp256k1 (Dilithium in consensus is planned/experimental, not implemented)
 ├── 📁 fluentum/           # Core Fluentum-specific modules
 ├── 📁 contracts/          # Smart contracts (Solidity)
 ├── 📁 circuits/           # Zero-knowledge circuits
@@ -115,7 +118,7 @@ sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.24.4.linux-amd64.ta
 export PATH=$PATH:/usr/local/go/bin
 ```
 
-**Note**: The project requires Go 1.24.4+ for compatibility with CometBFT v0.38.6 and Cosmos SDK v0.50.6.
+**Note**: The project requires Go 1.24.4+ for compatibility with CometBFT v0.38.17 and Cosmos SDK v0.53.0.
 
 ### System Requirements
 - **Go**: 1.24.4+ (required)
@@ -178,8 +181,8 @@ The project uses pinned dependency versions for optimal compatibility:
 
 | Dependency | Version | Go Compatibility |
 |------------|---------|------------------|
-| **CometBFT** | v0.38.6 | Go 1.24+ |
-| **Cosmos SDK** | v0.50.6 | Go 1.24+ |
+| **CometBFT** | v0.38.17 | Go 1.24+ |
+| **Cosmos SDK** | v0.53.0 | Go 1.24+ |
 | **gRPC** | v1.73.0 | Go 1.24+ |
 | **golang.org/x/exp** | v0.0.0-20231110203233-9a3e6036ecaa | Go 1.24+ |
 | **golang.org/x/sys** | v0.15.0 | Go 1.24+ |
@@ -201,13 +204,13 @@ go mod tidy
 make build
 ```
 
-**Note**: The project requires Go 1.24.4+ for compatibility with CometBFT v0.38.6 and Cosmos SDK v0.50.6.
+**Note**: The project requires Go 1.24.4+ for compatibility with CometBFT v0.38.17 and Cosmos SDK v0.53.0.
 
 ## 🚀 Mainnet Deployment
 
-### Production Readiness
+### Deployment notes
 
-Fluentum Core is now **mainnet-ready** with comprehensive deployment documentation:
+Fluentum Core is **not mainnet ready**. The notes below are historical prototype material:
 
 - **[FINAL_CHECKLIST.md](FINAL_CHECKLIST.md)** - Complete deployment checklist
 - **[QUICK_DEPLOYMENT_GUIDE.md](QUICK_DEPLOYMENT_GUIDE.md)** - Essential deployment steps
@@ -263,7 +266,7 @@ export CMTHOME="$HOME/.cometbft"
 export TMHOME="$HOME/.tendermint"
 
 # 3. Migrate configuration
-confix migrate --home $CMTHOME --target-version v0.38.6
+confix migrate --home $CMTHOME --target-version v0.38.17
 
 # 4. Update dependencies
 go mod tidy
@@ -322,23 +325,22 @@ mode = "dilithium3"
 ## 🎯 Core Features
 
 ### 🔄 Hybrid Consensus Engine
-- **DPoS**: Delegated Proof of Stake for fast finality
-- **ZK-Rollups**: Zero-knowledge proofs for scalability
+- **DPoS staking** (planned/experimental, not implemented)
+- **ZK-Rollups** (planned/experimental, not implemented)
 - **Hybrid Router**: Intelligent transaction routing
 - **ABCI++**: Full CometBFT ABCI++ support
 
 ### 🔐 Quantum-Resistant Security
-- **Dilithium Signatures**: Post-quantum cryptography
-- **Lattice-Based Crypto**: Future-proof security
+- **Dilithium signatures in consensus** (planned/experimental, not implemented)
+- **Lattice-Based Crypto** (planned/experimental, not implemented)
 - **Multi-Signature Support**: Enhanced security models
 
 ### 🌐 Cross-Chain Interoperability
-- **EVM Compatibility**: Ethereum Virtual Machine support
-- **SVM Support**: Solana Virtual Machine integration
-- **Bridge Infrastructure**: Seamless asset transfers
+- **EVM bridge** (planned/experimental, not implemented)
+- **SVM bridge** (planned/experimental, not implemented)
 
 ### ⚡ Performance Optimizations
-- **High Throughput**: 10,000+ TPS target
+- **High Throughput**: 10,000+ TPS (planned/experimental, not implemented)
 - **Fast Finality**: Sub-second block finality
 - **Optimized Networking**: P2P optimization
 - **Pebble Database**: High-performance storage
@@ -363,21 +365,21 @@ The application implements all ABCI++ methods for enhanced functionality:
 
 | Component | Description | Status |
 |-----------|-------------|--------|
-| **Consensus Engine** | CometBFT v0.38.6 + Hybrid DPoS | ✅ Production |
-| **Quantum Crypto** | Dilithium signatures | ✅ Implemented |
-| **Cross-Chain Bridge** | EVM/SVM interoperability | 🔄 Development |
-| **Privacy Layer** | ZK-proof integration | 🔄 Development |
+| **Consensus Engine** | CometBFT v0.38.17. DPoS staking is planned/experimental, not implemented | Experimental |
+| **Quantum Crypto** | Dilithium signatures in consensus are planned/experimental, not implemented | Planned |
+| **Cross-Chain Bridge** | EVM/SVM bridges are planned/experimental, not implemented | Planned |
+| **Privacy Layer** | ZK-rollups and ZK proofs are planned/experimental, not implemented | Planned |
 | **Smart Contracts** | Solidity contracts | ✅ Ready |
 | **RPC Interface** | JSON-RPC & gRPC | ✅ Complete |
 | **ABCI++** | Full ABCI++ support | ✅ Complete |
 
 ### Technology Stack
 
-- **Consensus**: CometBFT v0.38.6 + Custom DPoS
-- **Application Framework**: Cosmos SDK v0.50.6
+- **Consensus**: CometBFT v0.38.17, derived from Tendermint v0.34. DPoS staking is planned/experimental, not implemented
+- **Application Framework**: Cosmos SDK v0.53.0
 - **Database**: cometbft-db v0.9.1
-- **Cryptography**: Dilithium, Ed25519, Secp256k1
-- **Smart Contracts**: Solidity (EVM) + Rust (SVM)
+- **Cryptography**: Ed25519, Secp256k1. Dilithium signatures in consensus are planned/experimental, not implemented
+- **Smart Contracts**: Solidity sources are in the tree. EVM and SVM bridges are planned/experimental, not implemented
 - **Networking**: P2P with libp2p
 - **Storage**: PebbleDB (recommended), LevelDB, RocksDB
 - **API**: JSON-RPC, gRPC, WebSocket
@@ -393,7 +395,7 @@ The application implements all ABCI++ methods for enhanced functionality:
 ### Setup and Configuration
 - **[Migration Guide](#migration-guide)** - CometBFT migration instructions
 - **[Ubuntu Installation Guide](INSTALL_UBUNTU.md)** - Detailed Ubuntu setup
-- **[Mainnet Setup Guide](MAINNET_SETUP.md)** - Production deployment
+- **[Mainnet Setup Guide](MAINNET_SETUP.md)** - Prototype notes. Not mainnet ready
 - **[Server Setup Guide](SERVER_SETUP.md)** - Server configuration
 - **[Configuration Guide](docs/configuration.md)** - Node configuration
 
@@ -505,12 +507,14 @@ This project is licensed under the Apache 2.0 License - see the [LICENSE](LICENS
 
 | Go Version | CometBFT | Cosmos SDK | gRPC | Status |
 |------------|----------|------------|------|--------|
-| **1.24.x** | v0.38.6 | v0.50.6 | v1.73.0 | ✅ Required |
-| **1.25+** | v0.38+ | v0.50+ | v1.73+ | ✅ Supported |
+| **1.24.x** | v0.38.17 | v0.53.0 | v1.73.0 | ✅ Required |
+| **1.25+** | v0.38.17 | v0.53.0 | v1.73+ | ✅ Supported |
 
-**Note**: The project requires Go 1.24.4+ for compatibility with CometBFT v0.38.6 and Cosmos SDK v0.50.6.
+**Note**: The project requires Go 1.24.4+ for compatibility with CometBFT v0.38.17 and Cosmos SDK v0.53.0.
 
 ## 🧬 Quantum Migration Path
+
+Dilithium signatures in consensus are planned/experimental, not implemented.
 
 ```mermaid
 graph LR
@@ -520,8 +524,9 @@ graph LR
 
 ## Migration Notice
 
-- **Cosmos SDK**: v0.50.x
-- **CometBFT**: v0.38.x
+- **Cosmos SDK**: v0.53.0
+- **CometBFT**: v0.38.17
+- **Derived from**: Tendermint v0.34
 - **IAVL**: v1.0.x
 - **ABCI++**: Now uses `FinalizeBlock` for all block-level transaction processing. All references to DeliverTx, BeginBlock, and EndBlock have been removed.
 

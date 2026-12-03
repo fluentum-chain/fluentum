@@ -2,12 +2,14 @@ package config
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"text/template"
 
+	"github.com/fluentum-chain/fluentum/crypto/ed25519"
 	tmos "github.com/fluentum-chain/fluentum/libs/os"
 )
 
@@ -556,6 +558,27 @@ mode = "{{ .Quantum.Mode }}"
 
 /****** these are for test settings ***********/
 
+// writeTestValidatorKey generates a validator key at runtime and writes it to path.
+// Key bytes are not stored in source.
+func writeTestValidatorKey(path string) string {
+	priv := ed25519.GenPrivKey()
+	pub := priv.PubKey().(ed25519.PubKey)
+	pubB64 := base64.StdEncoding.EncodeToString(pub.Bytes())
+	body := fmt.Sprintf(`{
+  "address": "%s",
+  "pub_key": {
+    "type": "tendermint/PubKeyEd25519",
+    "value": "%s"
+  },
+  "priv_key": {
+    "type": "tendermint/PrivKeyEd25519",
+    "value": "%s"
+  }
+}`, pub.Address().String(), pubB64, base64.StdEncoding.EncodeToString(priv.Bytes()))
+	tmos.MustWriteFile(path, []byte(body), 0o644)
+	return pubB64
+}
+
 func ResetTestRoot(testName string) *Config {
 	return ResetTestRootWithChainID(testName, "")
 }
@@ -584,15 +607,14 @@ func ResetTestRootWithChainID(testName string, chainID string) *Config {
 	if !tmos.FileExists(configFilePath) {
 		writeDefaultConfigFile(configFilePath)
 	}
+	pubB64 := writeTestValidatorKey(privKeyFilePath)
 	if !tmos.FileExists(genesisFilePath) {
 		if chainID == "" {
 			chainID = "tendermint_test"
 		}
-		testGenesis := fmt.Sprintf(testGenesisFmt, chainID)
+		testGenesis := fmt.Sprintf(testGenesisFmt, chainID, pubB64)
 		tmos.MustWriteFile(genesisFilePath, []byte(testGenesis), 0o644)
 	}
-	// we always overwrite the priv val
-	tmos.MustWriteFile(privKeyFilePath, []byte(testPrivValidatorKey), 0o644)
 	tmos.MustWriteFile(privStateFilePath, []byte(testPrivValidatorState), 0o644)
 
 	config := TestConfig().SetRoot(rootDir)
@@ -625,25 +647,13 @@ var testGenesisFmt = `{
     {
       "pub_key": {
         "type": "tendermint/PubKeyEd25519",
-        "value":"AT/+aaL1eB0477Mud9JMm8Sh8BIvOYlPGC9KkIUmFaE="
+        "value":"%s"
       },
       "power": "10",
       "name": ""
     }
   ],
   "app_hash": ""
-}`
-
-var testPrivValidatorKey = `{
-  "address": "A3258DCBF45DCA0DF052981870F2D1441A36D145",
-  "pub_key": {
-    "type": "tendermint/PubKeyEd25519",
-    "value": "AT/+aaL1eB0477Mud9JMm8Sh8BIvOYlPGC9KkIUmFaE="
-  },
-  "priv_key": {
-    "type": "tendermint/PrivKeyEd25519",
-    "value": "EVkqJO/jIXp3rkASXfh9YnyToYXRXhBr6g9cQVxPFnQBP/5povV4HTjvsy530kybxKHwEi85iU8YL0qQhSYVoQ=="
-  }
 }`
 
 var testPrivValidatorState = `{

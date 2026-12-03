@@ -189,7 +189,7 @@ class EnhancedMainActivity : AppCompatActivity() {
         
         // Import validator button
         binding.btnImportValidator.setOnClickListener {
-            viewModel.importValidatorWallet()
+            showImportValidatorDialog()
         }
         
         // Network selector
@@ -221,7 +221,7 @@ class EnhancedMainActivity : AppCompatActivity() {
                 showImportWalletDialog()
             }
             .setNeutralButton("Import Validator") { _, _ ->
-                viewModel.importValidatorWallet()
+                showImportValidatorDialog()
             }
             .setCancelable(false)
             .show()
@@ -251,6 +251,25 @@ class EnhancedMainActivity : AppCompatActivity() {
                     viewModel.importFromMnemonic(mnemonic)
                 } else {
                     showError("Please enter a mnemonic phrase")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showImportValidatorDialog() {
+        val input = EditText(this)
+        input.hint = "Validator private key (base64)"
+        AlertDialog.Builder(this)
+            .setTitle("Import Validator")
+            .setMessage("Enter the validator private key from secure storage or operator input. It is not kept in the app.")
+            .setView(input)
+            .setPositiveButton("Import") { _, _ ->
+                val privateKey = input.text.toString().trim()
+                if (privateKey.isNotEmpty()) {
+                    viewModel.importValidatorWallet(privateKey)
+                } else {
+                    showError("Please enter a validator private key")
                 }
             }
             .setNegativeButton("Cancel", null)
