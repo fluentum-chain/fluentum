@@ -8,9 +8,9 @@ ML-DSA-65 is not enabled. See `docs/ml-dsa.md` for how to turn it on later.
 | Single node | `fluentum-local-1` | 1 | `bash scripts/devnet.sh single` |
 | Local four-validator testnet | `fluentum-local-4` | 4 | `bash scripts/devnet.sh four` |
 
-`fluentum-testnet-1` is the four-VM chain in `docs/gcp-validators.md`. The
-local four-validator proof uses `fluentum-local-4` so it does not share
-that chain id. See `docs/adr/0002-naming.md`.
+`fluentum-testnet-1` is the live four-VM chain in `docs/gcp-validators.md`.
+The local four-validator proof uses `fluentum-local-4` so it does not
+share that chain id. See `docs/adr/0002-naming.md`.
 
 `make localnet` builds `fluentumd` and runs both proofs in order. The script
 stops the single node before it starts the four-validator network, then

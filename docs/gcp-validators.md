@@ -1,44 +1,55 @@
 # Four Google Cloud validators
 
-Four Debian 12 VMs in one VPC, one validator each. Chain id
-`fluentum-testnet-1`. Consensus keys stay ed25519. ML-DSA-65 is not enabled
-on this chain; see `docs/ml-dsa.md`.
+Four Debian 12 VMs in one VPC, one validator each, produce blocks on
+chain id `fluentum-testnet-1`. Three VMs are in Jakarta
+(`asia-southeast2`). One is in Singapore (`asia-southeast1`). Consensus
+keys stay ed25519. ML-DSA-65 is not enabled on this chain; see
+`docs/ml-dsa.md`.
+
+P2P is private between the validators. RPC, REST, and gRPC are not
+public. The public way to watch the chain and request test tokens is
+https://fluentum.tech (`network.html` and `faucet.html`), served by a
+website full node and API, not by opening validator RPC.
 
 Each VM creates its own validator key. The coordinator receives the node id,
 the consensus public key, and the gentx. A gentx is a signed transaction.
 It is not a private key. Do not copy `priv_validator_key.json`,
 `node_key.json`, or `keyring-test/` off a VM, and do not paste them into a
-shell.
-
-The VMs do not compile Go. Build the linux/amd64 binary once, then install
-that file.
+shell. Do not commit genesis files, peer lists, or keys.
 
 Replace `PROJECT` and `NETWORK` if the project or VPC is not the default
 network. The four VMs must share `NETWORK`.
 
 ```bash
-export ZONE=asia-southeast2-a
 export NETWORK=default
 export PROJECT="$(gcloud config get-value project)"
+export ZONE_JKT=asia-southeast2-a
+export ZONE_SIN=asia-southeast1-a
 ```
 
-## 1. Build the binary
+## 1. Build the binary on each VM
 
-On a machine with this repository and Go 1.26.11 (the Makefile downloads
-that toolchain):
+The live testnet binary is version `phase1`, built from this repository
+with Go 1.26.11. A reproducible linux/amd64 build has SHA-256
+`982ce2ed40d2d4f34d7db3f0980b66736d3ddac50e1dfa8ba62c9cd81b83735f`.
+
+On each validator VM, clone this repository and build there:
 
 ```bash
-bash scripts/gcp/build.sh
+make release
+sudo install -m 0755 build/release/fluentumd-linux-amd64 /usr/local/bin/fluentumd
+fluentumd version
+sha256sum /usr/local/bin/fluentumd
 ```
 
-That writes `build/release/fluentumd-linux-amd64` and
-`build/release/checksums.txt`. Copy both files to your laptop if you built
-them somewhere else. The VMs install with one command after the file is
-copied over:
+`fluentumd version` should print `phase1`. The SHA-256 should match the
+value above. Copy `scripts/gcp/install-node.sh` and
+`scripts/gcp/init-node.sh` onto the VM if they are not already in the
+clone.
 
-```bash
-sudo install -m 0755 fluentumd-linux-amd64 /usr/local/bin/fluentumd && fluentumd version
-```
+`bash scripts/gcp/build.sh` on a machine with this repository produces
+the same linux/amd64 file. If you copy that file instead of building on
+the VM, check it against `build/release/checksums.txt` before installing.
 
 ## 2. Create the VMs
 
@@ -63,10 +74,12 @@ gcloud compute firewall-rules create fluentum-p2p \
   --source-tags=fluentum-validator \
   --target-tags=fluentum-validator
 
-for n in 1 2 3 4; do
-  gcloud compute instances create "fluentum-validator-${n}" \
+# Three validators in Jakarta, one in Singapore, all on the same VPC.
+create_vm() {
+  local name="$1" zone="$2"
+  gcloud compute instances create "$name" \
     --project="$PROJECT" \
-    --zone="$ZONE" \
+    --zone="$zone" \
     --machine-type=e2-medium \
     --image-family=debian-12 \
     --image-project=debian-cloud \
@@ -74,7 +87,12 @@ for n in 1 2 3 4; do
     --network="$NETWORK" \
     --no-address \
     --tags=fluentum-validator
-done
+}
+
+create_vm fluentum-validator-1 "$ZONE_JKT"
+create_vm fluentum-validator-2 "$ZONE_JKT"
+create_vm fluentum-validator-3 "$ZONE_JKT"
+create_vm fluentum-validator-4 "$ZONE_SIN"
 ```
 
 Do not add a firewall rule for 26657, 1317, or 9090. RPC and the API listen
@@ -86,43 +104,46 @@ Internal IPs, after the instances exist:
 gcloud compute instances list \
   --project="$PROJECT" \
   --filter='tags.items=fluentum-validator' \
-  --format='table(name,networkInterfaces[0].networkIP,zone)'
+  --format='table(name,zone,networkInterfaces[0].networkIP)'
 ```
 
-Write down the four internal IPs. They are the `--ip` values below.
+Write down the four internal IPs. They are the `--ip` values below. This
+document uses RFC 5737 documentation addresses in examples, not the
+real ones.
 
-## 3. Copy the binary and the scripts
+## 3. Copy the scripts (if you did not clone on the VM)
 
-From the build machine, for each `n` in 1 2 3 4:
+From the build machine, for each validator, use that VM's zone:
 
 ```bash
-gcloud compute scp --project="$PROJECT" --zone="$ZONE" --tunnel-through-iap \
-  build/release/fluentumd-linux-amd64 \
-  build/release/checksums.txt \
+gcloud compute scp --project="$PROJECT" --zone="$ZONE_JKT" --tunnel-through-iap \
   scripts/gcp/install-node.sh \
   scripts/gcp/init-node.sh \
-  "fluentum-validator-${n}:/tmp/"
+  fluentum-validator-1:/tmp/
 ```
 
 ## 4. On each VM
 
-Open a shell:
+Open a shell, using that VM's zone:
 
 ```bash
-gcloud compute ssh --project="$PROJECT" --zone="$ZONE" --tunnel-through-iap \
+gcloud compute ssh --project="$PROJECT" --zone="$ZONE_JKT" --tunnel-through-iap \
   fluentum-validator-1
 ```
 
 Paste the rest of this section on that VM. Use that VM's internal IP and a
-distinct moniker (`validator-1` through `validator-4`).
+distinct moniker (`validator-1` through `validator-4`). If the binary is
+already installed from section 1, skip the `make release` lines.
 
 ```bash
-cd /tmp
-sha256sum -c checksums.txt
-sudo install -m 0755 fluentumd-linux-amd64 /usr/local/bin/fluentumd && fluentumd version
-sudo bash install-node.sh install /usr/local/bin/fluentumd
-sudo bash init-node.sh --ip INTERNAL_IP --moniker validator-1
+sudo bash /tmp/install-node.sh install /usr/local/bin/fluentumd
+sudo bash /tmp/init-node.sh --ip INTERNAL_IP --moniker validator-1
 ```
+
+The live testnet used 10,000,000 FLUMX of stake per validator, not the
+smaller default in `init-node.sh`. Override that default when rebuilding
+this network so the gentx matches the genesis parameters in the section
+below.
 
 `init-node.sh` prints two lines and nothing else on stdout:
 
@@ -136,7 +157,7 @@ machine. From the build machine, not from a paste of the key files:
 
 ```bash
 mkdir -p gcp-bundle/validator-1
-gcloud compute scp --project="$PROJECT" --zone="$ZONE" --tunnel-through-iap \
+gcloud compute scp --project="$PROJECT" --zone="$ZONE_JKT" --tunnel-through-iap \
   fluentum-validator-1:/var/lib/fluentum/public-identity.json \
   fluentum-validator-1:/var/lib/fluentum/config/gentx/gentx-*.json \
   gcp-bundle/validator-1/
@@ -149,12 +170,13 @@ Repeat for validators 2, 3, and 4. Do not scp `priv_validator_key.json`,
 
 On the build machine, write `gcp-bundle/validators.json`. `node_id` and
 `consensus_pubkey` are the two lines from that VM. `ip` is its internal IP.
-`gentx_file` is the gentx you copied. Exactly four entries.
+`gentx_file` is the gentx you copied. Exactly four entries. The addresses
+below are documentation examples only.
 
 ```json
 [
   {
-    "ip": "10.148.0.2",
+    "ip": "192.0.2.11",
     "node_id": "0123456789abcdef0123456789abcdef01234567",
     "consensus_pubkey": {"@type": "/cosmos.crypto.ed25519.PubKey", "key": "BASE64"},
     "gentx_file": "gcp-bundle/validator-1/gentx-NODE.json"
@@ -170,12 +192,18 @@ This writes `gcp-bundle/out/genesis.json` and
 `gcp-bundle/out/persistent_peers.txt`. The same genesis file goes to every
 VM. The peers file is one line, `node_id@ip:26656` for all four.
 
+The script defaults still use a 1,000,000 FLUMX balance per validator.
+The live genesis does not. After collect-gentxs, set the parameters in
+the next section (total supply, inflation, mint `max_supply`, the
+960,000,000 FLUMX reserve account, and 10,000,000 FLUMX per validator)
+before copying genesis to the VMs. Do not commit the resulting files.
+
 ## 6. Install genesis on each VM
 
-From the build machine:
+From the build machine, using that VM's zone:
 
 ```bash
-gcloud compute scp --project="$PROJECT" --zone="$ZONE" --tunnel-through-iap \
+gcloud compute scp --project="$PROJECT" --zone="$ZONE_JKT" --tunnel-through-iap \
   gcp-bundle/out/genesis.json \
   gcp-bundle/out/persistent_peers.txt \
   scripts/gcp/install-node.sh \
@@ -189,21 +217,84 @@ sudo bash /tmp/install-node.sh apply \
   --genesis /tmp/genesis.json \
   --peers-file /tmp/persistent_peers.txt \
   --ip INTERNAL_IP
-sudo systemctl enable --now fluentum-validator
-sudo systemctl status fluentum-validator --no-pager
-curl -sS http://127.0.0.1:26657/status | head
 ```
 
-Repeat for the other three VMs. A block appears after three of the four
-are up, because each validator has equal stake.
+Repeat for the other three VMs. Do not start the services yet.
+
+## 7. Start all four validators at the same time
+
+Start the four services together. A staggered start produced an AppHash
+mismatch and conflicting votes, and the chain had to be reset.
+
+```bash
+# on each VM, as close together as practical:
+sudo systemctl enable --now fluentum-validator
+sudo systemctl status fluentum-validator --no-pager
+```
+
+A committed block requires three of the four signatures, because each
+validator has equal stake.
 
 RPC is `127.0.0.1:26657` on the VM. From the build machine, use SSH rather
 than opening 26657:
 
 ```bash
-gcloud compute ssh --project="$PROJECT" --zone="$ZONE" --tunnel-through-iap \
+gcloud compute ssh --project="$PROJECT" --zone="$ZONE_JKT" --tunnel-through-iap \
   fluentum-validator-1 -- curl -sS http://127.0.0.1:26657/status
 ```
+
+### If a staggered start already happened
+
+Stop all four, reset CometBFT state on each VM (this deletes block and
+application data, not the validator keys or genesis), fix ownership, then
+start all four together:
+
+```bash
+sudo systemctl stop fluentum-validator
+sudo -u fluentum fluentumd comet unsafe-reset-all --home /var/lib/fluentum
+sudo chown -R fluentum /var/lib/fluentum
+```
+
+Run `unsafe-reset-all` as the `fluentum` user when you can. If it was run
+as root, the `chown` is required before the service will start. Then
+`sudo systemctl start fluentum-validator` on all four at the same time.
+
+## Genesis parameters
+
+The live `fluentum-testnet-1` genesis uses these figures:
+
+| Item | Value |
+| --- | --- |
+| Total supply | 1,000,000,000 FLUMX (`1000000000000000uflumx`) |
+| Base denomination | `uflumx` (6 decimals, display `flumx`) |
+| Inflation | 0 |
+| Mint `max_supply` | equal to total supply |
+| Each validator | 10,000,000 FLUMX |
+| Testnet reserve | 960,000,000 FLUMX |
+| Genesis SHA-256 | `1350f8dcfa65a293a1c4d4e0b46900f110d55b78f19a6a1f0e6104ae7292f71d` |
+
+These tokenomics are a draft for the testnet. There is no mainnet, and
+FLUMX has never been deployed as a real token. Testnet tokens have no
+value.
+
+## Faucet funding
+
+The faucet is not in genesis. After the chain is producing blocks, send
+100,000,000 FLUMX (`100000000000000uflumx`) from the reserve account to
+the faucet address:
+
+```bash
+sudo -u fluentum fluentumd tx bank send RESERVE_ACCOUNT FAUCET_ADDRESS \
+  100000000000000uflumx \
+  --chain-id fluentum-testnet-1 \
+  --keyring-backend test \
+  --home /var/lib/fluentum
+```
+
+Do not publish the reserve or faucet account addresses in this
+repository. The faucet then gives 10 FLUMX per request, limited to one
+per address and three per IP per 24 hours. Requests go through
+https://fluentum.tech/faucet.html.
 
 ## Firewall
 

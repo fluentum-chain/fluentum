@@ -46,4 +46,13 @@ so module default genesis uses that denomination.
 ## Consequences
 
 Changing the prefix, the base denomination, or a chain id after a genesis
-file exists is a new chain. Phase 0 does not create a genesis file.
+file exists is a new chain. Phase 0 did not create a genesis file.
+
+## Later note (3 December 2026)
+
+A genesis file now exists for `fluentum-testnet-1`. It is not committed
+to this repository. That genesis sets a 1,000,000,000 FLUMX total supply,
+inflation 0, mint `max_supply` equal to total supply, 10,000,000 FLUMX
+per validator, and a 960,000,000 FLUMX testnet reserve. Those figures are
+a testnet draft, not a mainnet or tokenomics decision in this ADR. See
+`docs/gcp-validators.md`. No mainnet chain id is reserved.
