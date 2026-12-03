@@ -3,6 +3,9 @@
 /vendor/
 .testnets/
 
+# Validator homes and files copied off the VMs.
+/gcp-bundle/
+
 # Validator and node secrets. Local devnet homes live under build/.
 priv_validator_key.json
 priv_validator_state.json

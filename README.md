@@ -93,6 +93,7 @@ Cosmos EVM is not a dependency.
 - `CONTRIBUTING.md` — build, test, and review
 - `docs/adr/` — stack, naming, and the no-plugin rule
 - `docs/devnet.md` — local single node and four-validator testnet
+- `docs/gcp-validators.md` — four Debian 12 validators in one VPC
 - `docs/ml-dsa.md` — how to enable ML-DSA-65 later (not enabled now)
 - `docs/threat-model.md` — draft threat model
 - `docs/secrets-policy.md` — secrets policy
