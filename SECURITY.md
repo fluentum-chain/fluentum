@@ -1,8 +1,9 @@
 # Security
 
-Fluentum on this branch is a restart in progress. It is not a public
-testnet and it is not mainnet. It has not been audited. There is no
-deployed network and no bug bounty.
+Fluentum runs a private test network, `fluentum-testnet-1`. Validator
+RPC, REST, and gRPC are not public. There is no mainnet. FLUMX has
+never been deployed as a real token, and testnet tokens have no value.
+The software has not been audited. There is no bug bounty.
 
 ## Compromised keys
 

@@ -1,6 +1,7 @@
 # Contributing
 
-This branch is the Phase 1 local devnet. Changes should keep the repository
+This branch is the Phase 1 binary and local devnet, plus the docs for the
+live `fluentum-testnet-1` validators. Changes should keep the repository
 buildable, the documentation accurate, and secrets out of git.
 
 ## Build and test
