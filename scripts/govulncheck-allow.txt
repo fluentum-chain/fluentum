@@ -1,0 +1,2 @@
+# id review-by (YYYY-MM-DD). Reasons are in docs/vuln-exceptions.md.
+GO-2026-5932 2027-03-03

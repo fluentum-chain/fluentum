@@ -1,0 +1,15 @@
+/build/
+/bin/
+/vendor/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.*
+.env
+*.pem
+*.key
+.idea/
+.vscode/

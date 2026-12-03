@@ -1,0 +1,6 @@
+version: v2
+# Code generation is not run in Phase 0. proto/fluentum/v1/naming.proto is
+# documentation of the naming decision and is not imported by the application.
+# When a consensus module needs generated code, add plugins here and run
+# `buf generate`.
+plugins: []

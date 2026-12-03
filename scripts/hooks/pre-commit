@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Optional hook. Install with `make install-hooks`.
+# CI runs the same working-tree scan. This hook does not scan git history.
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+gitleaks="${GITLEAKS:-}"
+if [[ -z "$gitleaks" ]]; then
+  if [[ -x "$root/build/tools/gitleaks" ]]; then
+    gitleaks="$root/build/tools/gitleaks"
+  elif command -v gitleaks >/dev/null 2>&1; then
+    gitleaks="$(command -v gitleaks)"
+  fi
+fi
+
+if [[ -z "$gitleaks" ]]; then
+  echo "pre-commit: gitleaks is not installed; the CI secret scan still runs" >&2
+  exit 0
+fi
+
+"$gitleaks" detect --no-git --source "$root" --redact --no-banner
