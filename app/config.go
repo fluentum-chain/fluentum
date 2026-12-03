@@ -1,0 +1,65 @@
+package app
+
+import (
+	clienthelpers "cosmossdk.io/client/v2/helpers"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
+)
+
+const (
+	// AppName is the application name recorded in version output.
+	AppName = "fluentum"
+	// BinaryName is the command name.
+	BinaryName = "fluentumd"
+	// NodeHomeName is the directory name under the user's home.
+	NodeHomeName = ".fluentum"
+	// EnvPrefix is the environment-variable prefix for CLI flags.
+	EnvPrefix = "FLUENTUM"
+
+	// AccountAddrPrefix is the bech32 human-readable prefix for accounts.
+	AccountAddrPrefix = "flu"
+	// BaseDenom is the integer base denomination. 1 flumx = 10^6 uflumx.
+	BaseDenom = "uflumx"
+	// DisplayDenom is the display denomination.
+	DisplayDenom = "flumx"
+	// DenomDecimals is the number of decimal places between DisplayDenom and BaseDenom.
+	DenomDecimals = 6
+
+	// ChainIDLocal is the chain id for a local node or local testnet.
+	ChainIDLocal = "fluentum-local-1"
+	// ChainIDTestnet is the chain id reserved for a future public testnet.
+	ChainIDTestnet = "fluentum-testnet-1"
+
+	// Bech32 prefixes derived from AccountAddrPrefix with the SDK parts
+	// pub, val, oper, and cons.
+	Bech32AccountAddr   = AccountAddrPrefix
+	Bech32AccountPub    = AccountAddrPrefix + sdk.PrefixPublic
+	Bech32ValidatorAddr = AccountAddrPrefix + sdk.PrefixValidator + sdk.PrefixOperator
+	Bech32ValidatorPub  = AccountAddrPrefix + sdk.PrefixValidator + sdk.PrefixOperator + sdk.PrefixPublic
+	Bech32ConsensusAddr = AccountAddrPrefix + sdk.PrefixValidator + sdk.PrefixConsensus
+	Bech32ConsensusPub  = AccountAddrPrefix + sdk.PrefixValidator + sdk.PrefixConsensus + sdk.PrefixPublic
+)
+
+// DefaultNodeHome is the default node home directory.
+var DefaultNodeHome string
+
+func init() {
+	clienthelpers.EnvPrefix = EnvPrefix
+	// DefaultParams in staking and mint read this variable when genesis is created.
+	sdk.DefaultBondDenom = BaseDenom
+
+	cfg := sdk.GetConfig()
+	cfg.SetBech32PrefixForAccount(Bech32AccountAddr, Bech32AccountPub)
+	cfg.SetBech32PrefixForValidator(Bech32ValidatorAddr, Bech32ValidatorPub)
+	cfg.SetBech32PrefixForConsensusNode(Bech32ConsensusAddr, Bech32ConsensusPub)
+	cfg.Seal()
+
+	home, err := clienthelpers.GetNodeHomeDirectory(NodeHomeName)
+	if err != nil || home == "" {
+		// A missing home directory is not fatal. Commands that need a home
+		// report their own error. Do not abort process startup here.
+		DefaultNodeHome = NodeHomeName
+		return
+	}
+	DefaultNodeHome = home
+}

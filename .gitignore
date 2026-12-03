@@ -1,86 +1,26 @@
-*.swp
-*.swo
-.bak
-*.bak
-.DS_Store
-build/*
-rpc/test/.tendermint
-.tendermint
-remote_dump
-.revision
-# vendor
-.vagrant
-test/e2e/build
-test/maverick/maverick
-test/e2e/networks/*/
-test/p2p/data/
-test/logs
-coverage.txt
-docs/_build
-docs/dist
-docs/.vuepress/dist
-*.log
-abci-cli
-docs/node_modules/
-docs/.vuepress/public/rpc
-index.html.md
+/build/
+/bin/
+/vendor/
+.testnets/
 
-scripts/wal2json/wal2json
-scripts/cutWALUntil/cutWALUntil
+# Validator homes and files copied off the VMs.
+/gcp-bundle/
 
-.idea/
-*.iml
-
-.vscode/
-
-libs/pubsub/query/fuzz_test/output
-shunit2
-
-.tendermint-lite
-addrbook.json
-
-*/# vendor
-.# vendor-new/
-*/.glide
-.terraform
-terraform.tfstate
-terraform.tfstate.backup
-terraform.tfstate.d
-profile\.out
-test/app/grpc_client
-test/loadtime/build
-test/e2e/build
-test/e2e/networks/*/
-test/logs
-test/maverick/maverick
-test/p2p/data/
-# vendor
-test/fuzz/**/corpus
-test/fuzz/**/crashers
-test/fuzz/**/suppressions
-test/fuzz/**/*.zip
-*.aux
-*.bbl
-*.blg
-*.pdf
-*.gz
-*.dvi
-# Python virtual environments
-.venv
-fluentum.exe
-
-fluentum.exe
-fluentumd
-
-*.exe
-
-test_print.go
-
-fluentumd
-
-
-
-# Local key material. Never commit.
+# Validator and node secrets. Local devnet homes live under build/.
 priv_validator_key.json
+priv_validator_state.json
 node_key.json
+key_seed.json
+keyring-test/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.*
+.env
+*.pem
 *.key
+.idea/
+.vscode/

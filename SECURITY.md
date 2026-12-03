@@ -1,15 +1,36 @@
 # Security
 
+Fluentum on this branch is a restart in progress. It is not a public
+testnet and it is not mainnet. It has not been audited. There is no
+deployed network and no bug bounty.
+
 ## Compromised keys
 
-Any private key, node key, validator key, or mnemonic that was previously committed to this repository must be considered compromised. Do not use those keys on any network, validator, wallet, or deployment. Generate new keys with the node's init command (or your own key-generation process) and keep them outside this repository.
+Any private key, node key, validator key, or mnemonic that appears in the
+git history of this repository is compromised. Do not use those keys on any
+network, validator, wallet, or deployment. The nodes those keys belonged to
+are not running. This branch does not rewrite history, so the old objects
+are still in a full clone. They are not in the current tree.
 
-## Reporting issues
+Generate new keys when a later phase needs them, and keep them outside the
+repository.
 
-This project is an experimental prototype and is on hold. It is not production or mainnet ready.
+## Reporting a vulnerability
 
-Report security issues on GitHub by opening an issue:
+Do not open a public GitHub issue, discussion, or pull request that
+contains vulnerability details, proof-of-concept code, or reproduction
+steps.
 
-https://github.com/fluentum-chain/fluentum/issues
+GitHub private vulnerability reporting is the intended channel. It is not
+enabled on this repository yet. Enabling it is an owner setting, listed in
+`docs/owner-steps.md`.
 
-This project does not provide an email address for vulnerability reports. Do not send reports by email.
+Until that setting is on, contact the maintainer named in
+`.github/CODEOWNERS` (`@kellyadamtan`) through a private GitHub channel and
+wait for a private reply before sending detail. Do not send exploit detail
+to a public inbox, and do not attach it to a commit.
+
+If you cannot reach the maintainer privately, wait until private reporting
+is enabled. Do not publish the report to force a response.
+
+There is no security email address for this repository.

@@ -1,0 +1,77 @@
+Phase 0 evidence, 3 December 2026
+Branch: restart/phase0
+Skeleton commit: 8760dc93d937496db35875c18d660883bba82dc4
+Parent of that commit: 96cf8b21b4c7b7bbfaa402e77d03f00e9c34ae0e
+main was left at: 1a926a7905fedb1dd568bdedbe7bf476ae0d125a
+
+CI run (push of the skeleton commit)
+https://github.com/fluentum-chain/fluentum/actions/runs/47050071725
+conclusion: success
+event: push
+headSha: 8760dc93d937496db35875c18d660883bba82dc4
+
+jobs:
+  build    success  https://github.com/fluentum-chain/fluentum/actions/runs/47050071725/job/144059495208
+  test     success  https://github.com/fluentum-chain/fluentum/actions/runs/47050071725/job/144059495074
+  lint     success  https://github.com/fluentum-chain/fluentum/actions/runs/47050071725/job/144059495171
+  vuln     success  https://github.com/fluentum-chain/fluentum/actions/runs/47050071725/job/144059495141
+  release  success  https://github.com/fluentum-chain/fluentum/actions/runs/47050071725/job/144059495098
+  secrets  success  https://github.com/fluentum-chain/fluentum/actions/runs/47050071725/job/144059495154
+  proto    success  https://github.com/fluentum-chain/fluentum/actions/runs/47050071725/job/144059494830
+  licence  success  https://github.com/fluentum-chain/fluentum/actions/runs/47050071725/job/144059495411
+
+Local make vuln (source mode), after the websocket pin:
+  govulncheck: reachable findings covered by unexpired exceptions:
+    GO-2026-5932 review by 2027-03-03
+
+Local make vuln-binary on build/release/fluentumd-linux-amd64:
+  govulncheck: reachable findings covered by unexpired exceptions:
+    GO-2026-5932 review by 2027-03-03
+
+Parsed govulncheck -json ./... on the skeleton:
+  all finding ids: GO-2023-1821, GO-2023-1881, GO-2025-3442, GO-2026-5932
+  reachable: GO-2026-5932
+  GO-2026-6278 was not in the list after requiring
+  github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
+
+Local make release:
+  two linux/amd64 builds compared equal
+  sha256 of that local binary (commit 96cf8b21b4c7, before the skeleton
+  commit existed, so the embedded commit differs from CI):
+  8c3204e28dcd7336aa57c7da4bc4dafa7ad1cf925040a4608b1d57fd838f0a0f  fluentumd-linux-amd64
+
+Local make secrets:
+  working tree: no leaks found
+  planted fixture outside the tree: 1 finding, gitleaks exit 1, assertion passed
+
+Local make test:
+  go test -race -count=1 ./...
+  ok app, cmd/fluentumd/cmd, internal/security/plugin, internal/security/verifyconst
+
+Local fluentumd init (temporary home, then deleted):
+  exit 0
+  chain_id fluentum-local-1
+  bond_denom uflumx
+  mint_denom uflumx
+  rpc laddr tcp://127.0.0.1:26657
+  p2p laddr tcp://127.0.0.1:26656
+  pprof set to 127.0.0.1:6060 in source after that run
+  api enable false, address tcp://127.0.0.1:1317
+  grpc enable true, address 127.0.0.1:9090
+  grpc-web enable false
+  minimum-gas-prices 0uflumx
+  start was not run
+
+Fresh clone:
+  git clone --branch restart/phase0 --single-branch https://github.com/fluentum-chain/fluentum.git
+  HEAD 8760dc93d937496db35875c18d660883bba82dc4
+  no vendor/
+  make build exit 0
+  ./build/fluentumd version printed: phase0
+  working tree excluding .git and build: 372230 bytes
+  .git: 212107255 bytes
+  clone total: 212479485 bytes
+  no tracked binary
+
+make localnet:
+  prints that Phase 1 has not started and exits non-zero

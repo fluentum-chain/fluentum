@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package fluentum.v1;
+
+option go_package = "github.com/fluentum-chain/fluentum/api/fluentum/v1;fluentumv1";
+
+// Naming records the chain names chosen for this restart.
+// It is not a consensus message and the application does not register it.
+message Naming {
+  string chain_id_local = 1;
+  string chain_id_testnet = 2;
+  string bech32_account_prefix = 3;
+  string base_denom = 4;
+  string display_denom = 5;
+  uint32 decimals = 6;
+}
