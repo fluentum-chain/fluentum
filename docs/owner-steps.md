@@ -50,8 +50,8 @@ Settings → Actions → General.
 - Fork pull request workflows from outside collaborators: require approval
   for all outside collaborators.
 - Workflow permissions: read repository contents.
-- Do not add a `pull_request_target` workflow. The `Workflow safety` job
-  fails the build if one appears.
+- Do not add a `pull_request_target` or `workflow_run` workflow. The
+  `Workflow safety` job fails the build if one appears.
 - Do not add repository secrets or deploy keys to a workflow that runs on
   `pull_request`.
 
@@ -61,6 +61,9 @@ Settings → Actions → General.
 - Turn on private vulnerability reporting. Until then, `SECURITY.md` is the
   reporting route. Do not ask for a public issue that contains exploit detail.
 - Do not rewrite history to remove old keys. They stay compromised.
+
+Checks that were reviewed and not built yet are listed in
+`docs/ci-followups.md`.
 
 ## Not an owner setting
 

@@ -27,10 +27,10 @@ It does not mean a chain is producing blocks.
 
 ## Workflow safety
 
-`Workflow safety` fails if any file in `.github/workflows` uses
-`pull_request_target`, or uses `secrets.*` in a workflow that also triggers
-on `pull_request`. Workflows use the `pull_request` trigger only. The job
-token is read-only. No deploy key is configured.
+`Workflow safety` parses each workflow file. It fails if `on` includes
+`pull_request_target` or `workflow_run`, in a string, a list, or a mapping,
+or if `secrets.*` appears in a workflow that triggers on `pull_request`.
+The job token is read-only. No deploy key is configured.
 
 ## Signing
 
@@ -39,18 +39,19 @@ token is read-only. No deploy key is configured.
 The mode file is `enforce`, so a finding fails the job. `docs/signing-guard.md`
 describes the two modes.
 
-`Fuzz smoke` runs `go test -fuzz=^Name$ -fuzztime=10s` once for each `Fuzz*`
-function under `crypto/` or `consensus/`. `go test` accepts one fuzz target
-at a time.
+`Fuzz smoke` runs each `Fuzz*` function under `crypto/` or `consensus/`
+in its own `go test -fuzz=<Name> -fuzztime=10s` process.
 
 ## Review gates
 
 `Locked tests` fails a pull request that edits `tests/locked/`,
-`testdata/pq-vectors/`, or a `*_test.go` file under `consensus/` or `crypto/`,
-unless the author is a code owner of those files and the pull request has the
-label `locked-tests-ok` or an approving review from a code owner. The script
-reads that through the GitHub API with the job token. On a branch push there
-is no pull request, so the job says so and passes.
+`testdata/pq-vectors/`, a `*_test.go` file under `consensus/` or `crypto/`,
+or anything under `crypto/**/testdata` or `consensus/**/testdata`. A rename
+or deletion counts: both the new path and `previous_filename` are checked.
+The author must be a code owner of those files, and the pull request needs
+the label `locked-tests-ok` or an approving review from a code owner. The
+script reads that through the GitHub API with the job token. On a branch
+push there is no pull request, so the job says so and passes.
 
 `Outside contributor` fails a pull request from a fork, or from someone who
 is not an owner, member, or collaborator, when it changes non-test Go and

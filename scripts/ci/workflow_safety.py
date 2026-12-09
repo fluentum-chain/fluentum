@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Fail if a workflow uses pull_request_target or secrets in a PR workflow."""
+"""Fail if a workflow uses an unsafe trigger or secrets on a pull request.
+
+The `on` key is parsed as YAML. PyYAML otherwise turns the bare word `on`
+into the boolean True, which hides the trigger map. Inline forms are
+covered: `on: pull_request_target`, `on: [push, pull_request_target]`, and
+`on: [pull_request]` together with a `secrets.*` use.
+"""
 
 from __future__ import annotations
 
@@ -7,16 +13,65 @@ import re
 import sys
 from pathlib import Path
 
-TARGET = re.compile(r"(?m)^\s*pull_request_target\s*:")
-PR = re.compile(r"(?m)^\s*pull_request\s*:")
+import yaml
+
+FORBIDDEN = {"pull_request_target", "workflow_run"}
+PULL_REQUEST = "pull_request"
 SECRET = re.compile(r"secrets\.[A-Za-z_][A-Za-z0-9_]*")
+BOOL_TAG = "tag:yaml.org,2002:bool"
+
+
+class GitHubLoader(yaml.SafeLoader):
+    """Safe loader that leaves the word `on` as a string."""
+
+
+GitHubLoader.yaml_implicit_resolvers = {
+    key: [(tag, pattern) for tag, pattern in patterns if tag != BOOL_TAG]
+    for key, patterns in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
+
+
+def trigger_names(value) -> set[str]:
+    if isinstance(value, str):
+        return {value}
+    if isinstance(value, list):
+        names: set[str] = set()
+        for item in value:
+            names.update(trigger_names(item))
+        return names
+    if isinstance(value, dict):
+        names = set()
+        for key in value:
+            if key is True:
+                names.add("on")
+            elif key is False:
+                names.add("off")
+            else:
+                names.add(str(key))
+        return names
+    return set()
+
+
+def on_value(data):
+    if not isinstance(data, dict):
+        return None
+    if "on" in data:
+        return data["on"]
+    if True in data:
+        return data[True]
+    return None
 
 
 def problems(text: str) -> list[str]:
+    try:
+        data = yaml.load(text, Loader=GitHubLoader)
+    except yaml.YAMLError as exc:
+        return [f"workflow YAML did not parse: {exc}"]
+    names = trigger_names(on_value(data))
     found = []
-    if TARGET.search(text):
-        found.append("uses pull_request_target")
-    if PR.search(text) and SECRET.search(text):
+    for name in sorted(names & FORBIDDEN):
+        found.append(f"uses {name}")
+    if PULL_REQUEST in names and SECRET.search(text):
         found.append("uses secrets.* in a pull_request workflow")
     return found
 
@@ -42,7 +97,7 @@ def main() -> int:
         for message in messages:
             print(message)
         return 1
-    print("workflow-safety: no pull_request_target and no secrets.* in pull_request workflows")
+    print("workflow-safety: no pull_request_target, no workflow_run, and no secrets.* on pull_request")
     return 0
 
 

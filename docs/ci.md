@@ -1,8 +1,8 @@
 # Continuous integration
 
 Workflow: `.github/workflows/ci.yml`. It runs on a push to
-`stage2/ci-guardrails` or `stage2/hybrid-signing`, and on a pull request
-into `main`. The trigger is `pull_request`, not `pull_request_target`.
+`stage2/ci-guardrails`, `stage2/hybrid-signing`, or `main`, and on a pull
+request into `main`. The trigger is `pull_request`, not `pull_request_target`.
 Branch protection is not configured; see `docs/owner-steps.md`. What each
 job means is in `docs/CHECKS.md`.
 
@@ -16,9 +16,9 @@ job means is in `docs/CHECKS.md`.
 | Release | `make release`, then `make vuln-binary` | Two release builds are byte-identical, checksums are written, and the binary scan matches the same exception list |
 | Secrets | `make secrets` | The working tree is clean and a planted fixture outside the tree is detected |
 | Semgrep | Semgrep 1.188.0 | `p/golang` and `semgrep/fluentum.yml` report no errors |
-| Workflow safety | `make workflow-safety` and `make guards` | No `pull_request_target`, no `secrets.*` on a pull request workflow, and the guard unit tests pass |
+| Workflow safety | `make workflow-safety` and `make guards` | No `pull_request_target` or `workflow_run`, no `secrets.*` on a pull request workflow, and the guard unit tests pass |
 | Signing guard | `make signing-guard` | Mode is `enforce`. A classical-only match outside `crypto/hybrid/` fails the job |
-| Fuzz smoke | `make fuzz-smoke` | Any `Fuzz*` target under `crypto/` or `consensus/` runs for 10 seconds. None exist yet |
+| Fuzz smoke | `make fuzz-smoke` | Each `Fuzz*` target under `crypto/` or `consensus/` runs for 10 seconds |
 | Locked tests | `scripts/ci/locked_tests.py` | On a push, the job passes. On a pull request, locked test edits need a code owner plus a label or approval |
 | Outside contributor | `scripts/ci/outside_contributor.py` | Outside pull requests that change production Go also change a test. Docs-only pull requests pass |
 | Crypto review flag | `scripts/ci/crypto_review.py` | Prints whether a human review is indicated. Does not fail the build |
