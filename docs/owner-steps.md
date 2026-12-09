@@ -5,8 +5,10 @@ protection is being applied by the owner, `fluentum-chain`.
 
 `@fluentum-chain` in `.github/CODEOWNERS` is the code owner and the approver
 for locked paths. Bots push as `kellyadamtan`. That login is not a code
-owner, and a locked-path change it authors or pushes fails unless
-`fluentum-chain` has approved the current head commit.
+owner. A locked-path change passes without a review only when
+`fluentum-chain` authored a GitHub-verified head commit and is the sender
+of the pull request event. Anything else, including an unverified owner
+commit, fails unless `fluentum-chain` has approved the current head commit.
 
 ## Branch protection on main
 
