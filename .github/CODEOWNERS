@@ -1,3 +1,13 @@
-# Review is requested for every path. Enforcement requires branch protection,
-# which is a repository setting and is not enabled by this branch.
+# Placeholder owner for Adam. Adam may name a maintainer in place of
+# @kellyadamtan. See docs/owner-steps.md.
+# The last matching pattern wins.
+
 * @kellyadamtan
+
+/.github/ @kellyadamtan
+/.github/CODEOWNERS @kellyadamtan
+
+/consensus/ @kellyadamtan
+/crypto/ @kellyadamtan
+/testdata/pq-vectors/ @kellyadamtan
+/tests/locked/ @kellyadamtan
