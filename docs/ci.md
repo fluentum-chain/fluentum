@@ -1,11 +1,11 @@
 # Continuous integration
 
 Workflow: `.github/workflows/ci.yml`. It runs on a push to
-`stage2/ci-guardrails` and on a pull request into `main`. The pull request
-types are `opened`, `synchronize`, `reopened`, and `ready_for_review`.
-The trigger is `pull_request`, not `pull_request_target`. Branch protection
-is being applied by the owner; see `docs/owner-steps.md`. What each job
-means is in `docs/CHECKS.md`.
+`stage2/ci-guardrails` and to `main`, and on a pull request into `main`.
+The pull request types are `opened`, `synchronize`, `reopened`, and
+`ready_for_review`. The trigger is `pull_request`, not
+`pull_request_target`. Branch protection is being applied by the owner;
+see `docs/owner-steps.md`. What each job means is in `docs/CHECKS.md`.
 
 | Job name | Command | Pass condition |
 | --- | --- | --- |

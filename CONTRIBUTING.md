@@ -1,6 +1,7 @@
 # Contributing
 
-This branch is a Phase 0 skeleton. Changes should keep the repository
+This branch is the Phase 1 binary and local devnet, plus the docs for the
+live `fluentum-testnet-1` validators. Changes should keep the repository
 buildable, the documentation accurate, and secrets out of git.
 
 ## Build and test
@@ -17,9 +18,9 @@ make secrets
 make licence
 ```
 
-`make localnet` is a stub and exits non-zero. Do not replace it with a
-running network in a drive-by change; that work has its own acceptance
-criteria.
+`make localnet` builds the binary and runs `scripts/devnet.sh prove`. It
+creates homes under `build/devnet/`, which is gitignored. Do not commit
+those homes, and do not print mnemonics or `priv_validator_key.json`.
 
 `make release` writes `build/release/fluentumd-linux-amd64` and
 `build/release/checksums.txt`. Those files are gitignored.

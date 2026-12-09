@@ -11,14 +11,14 @@ TOOLS := tools
 TOOL_BIN := $(CURDIR)/$(BUILD_DIR)/tools
 
 COMMIT := $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
-VERSION := phase0
+VERSION := phase1
 VERSION_PKG := github.com/cosmos/cosmos-sdk/version
 LD_VERSION := -X $(VERSION_PKG).Name=fluentum \
 	-X $(VERSION_PKG).AppName=$(APP) \
 	-X $(VERSION_PKG).Version=$(VERSION) \
 	-X $(VERSION_PKG).Commit=$(COMMIT)
 
-.PHONY: build test lint vet vuln proto localnet release secrets licence tools install-hooks clean guards signing-guard fuzz-smoke workflow-safety
+.PHONY: build test lint vet vuln proto localnet release gcp-binary secrets licence tools install-hooks clean guards signing-guard fuzz-smoke workflow-safety
 
 build:
 	mkdir -p $(BUILD_DIR)
@@ -74,11 +74,10 @@ proto: tools
 	$(TOOL_BIN)/buf lint
 	@echo "buf breaking is not run. There is no protobuf baseline yet. See docs/ci.md."
 
-localnet:
-	@echo "Phase 1 has not started."
-	@echo "make localnet does not create a home directory, a genesis file, or a node."
-	@echo "A single local node and a four-node local testnet are later work."
-	@exit 1
+# Prove a single-validator node and a four-validator local testnet.
+# Homes, keyrings, and logs stay under build/devnet and are not committed.
+localnet: build
+	bash scripts/devnet.sh prove
 
 release:
 	mkdir -p $(BUILD_DIR)/release
@@ -92,6 +91,9 @@ release:
 	rm -f $(BUILD_DIR)/release/$(APP)-linux-amd64.second
 	cd $(BUILD_DIR)/release && sha256sum $(APP)-linux-amd64 > checksums.txt
 	cat $(BUILD_DIR)/release/checksums.txt
+
+gcp-binary:
+	bash scripts/gcp/build.sh
 
 secrets: tools $(TOOL_BIN)/gitleaks
 	GITLEAKS=$(TOOL_BIN)/gitleaks bash scripts/gitleaks-fixture.sh
