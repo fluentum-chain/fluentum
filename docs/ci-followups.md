@@ -24,3 +24,7 @@ These were called out in review and are not implemented on this branch.
 5. The govulncheck trace for `GO-2026-5932` is not stored in this repository.
    The exception and the review date 2027-03-03 stay in
    `docs/vuln-exceptions.md`.
+
+6. The fuzz scan reads every `.go` file under `crypto/` and `consensus/`,
+   including files that are not tests, and it does not apply build tags.
+   It should read only `*_test.go` and respect build tags.

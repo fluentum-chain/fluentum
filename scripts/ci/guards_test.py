@@ -44,7 +44,7 @@ class WorkflowSafetyTest(unittest.TestCase):
     def test_rejects_target_and_secrets(self):
         self.assertIn("uses pull_request_target", workflow_safety.problems("on:\n  pull_request_target:\n"))
         text = "on:\n  pull_request:\njobs:\n  a:\n    steps:\n      - run: echo ${{ secrets.TOKEN }}\n"
-        self.assertIn("uses secrets.* in a pull_request workflow", workflow_safety.problems(text))
+        self.assertIn("uses the secrets context in an untrusted workflow", workflow_safety.problems(text))
 
     def test_inline_pull_request_target(self):
         self.assertIn("uses pull_request_target", workflow_safety.problems("on: pull_request_target\njobs: {}\n"))
@@ -55,11 +55,31 @@ class WorkflowSafetyTest(unittest.TestCase):
 
     def test_list_pull_request_with_secrets(self):
         text = "on: [pull_request]\njobs:\n  a:\n    steps:\n      - run: echo ${{ secrets.TOKEN }}\n"
-        self.assertIn("uses secrets.* in a pull_request workflow", workflow_safety.problems(text))
+        self.assertIn("uses the secrets context in an untrusted workflow", workflow_safety.problems(text))
 
     def test_string_pull_request_with_secrets(self):
         text = "on: pull_request\njobs:\n  a:\n    run: echo ${{ secrets.DEPLOY }}\n"
-        self.assertIn("uses secrets.* in a pull_request workflow", workflow_safety.problems(text))
+        self.assertIn("uses the secrets context in an untrusted workflow", workflow_safety.problems(text))
+
+    def test_bracket_and_tojson_secrets(self):
+        forms = [
+            "on: [pull_request]\njobs:\n  a:\n    run: echo ${{ secrets['TOKEN'] }}\n",
+            'on: [pull_request]\njobs:\n  a:\n    run: echo ${{ secrets["TOKEN"] }}\n',
+            "on: pull_request\njobs:\n  a:\n    run: echo ${{ toJSON(secrets) }}\n",
+            "on:\n  pull_request_review:\njobs:\n  a:\n    run: echo ${{ secrets.TOKEN }}\n",
+            "on: [pull_request_review_comment]\njobs:\n  a:\n    run: echo ${{ secrets[format('X')] }}\n",
+            "on:\n  issue_comment:\n    types: [created]\njobs:\n  a:\n    run: echo ${{ secrets.TOKEN }}\n",
+        ]
+        for text in forms:
+            with self.subTest(text=text.split("\n", 1)[0]):
+                self.assertIn(
+                    "uses the secrets context in an untrusted workflow",
+                    workflow_safety.problems(text),
+                )
+
+    def test_job_id_named_secrets_is_not_the_context(self):
+        text = "on: pull_request\njobs:\n  secrets:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make secrets\n"
+        self.assertEqual(workflow_safety.problems(text), [])
 
     def test_workflow_run_mapping_and_inline(self):
         self.assertIn("uses workflow_run", workflow_safety.problems("on:\n  workflow_run:\n    workflows: [ci]\n"))

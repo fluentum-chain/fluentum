@@ -29,7 +29,10 @@ It does not mean a chain is producing blocks.
 
 `Workflow safety` parses each workflow file. It fails if `on` includes
 `pull_request_target` or `workflow_run`, in a string, a list, or a mapping,
-or if `secrets.*` appears in a workflow that triggers on `pull_request`.
+or if the secrets context is used in a workflow that triggers on
+`pull_request`, `pull_request_review`, `pull_request_review_comment`, or
+`issue_comment`. That includes `secrets.NAME`, `secrets['NAME']`,
+`secrets["NAME"]`, and `toJSON(secrets)`.
 The job token is read-only. No deploy key is configured.
 
 ## Signing

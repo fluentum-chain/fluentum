@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Fail if a workflow uses an unsafe trigger or secrets on a pull request.
+"""Fail if a workflow uses an unsafe trigger or the secrets context on untrusted events.
 
 The `on` key is parsed as YAML. PyYAML otherwise turns the bare word `on`
-into the boolean True, which hides the trigger map. Inline forms are
-covered: `on: pull_request_target`, `on: [push, pull_request_target]`, and
-`on: [pull_request]` together with a `secrets.*` use.
+into the boolean True, which hides the trigger map. Untrusted events are
+pull_request, pull_request_review, pull_request_review_comment, and
+issue_comment. A secrets-context use is secrets.NAME, secrets['NAME'],
+secrets["NAME"], secrets[expr], toJSON(secrets), or ${{ secrets }}.
 """
 
 from __future__ import annotations
@@ -16,8 +17,25 @@ from pathlib import Path
 import yaml
 
 FORBIDDEN = {"pull_request_target", "workflow_run"}
-PULL_REQUEST = "pull_request"
-SECRET = re.compile(r"secrets\.[A-Za-z_][A-Za-z0-9_]*")
+# Events that can run on input a maintainer did not write.
+UNTRUSTED = {
+    "pull_request",
+    "pull_request_review",
+    "pull_request_review_comment",
+    "issue_comment",
+}
+# The secrets context, not the English word and not a job id named secrets.
+# secrets.NAME, secrets['NAME'], secrets["NAME"], secrets[expr],
+# toJSON(secrets), and a bare ${{ secrets }}.
+SECRET_CONTEXT = re.compile(
+    r"""(?xi)
+    \bsecrets\s*\.\s*[A-Za-z0-9_]+
+    | \bsecrets\s*\[
+    | \b(?:to|from)json\s*\(\s*secrets\b
+    | \$\{\{\s*secrets\b
+    | \(\s*secrets\s*[,)]
+    """
+)
 BOOL_TAG = "tag:yaml.org,2002:bool"
 
 
@@ -71,8 +89,8 @@ def problems(text: str) -> list[str]:
     found = []
     for name in sorted(names & FORBIDDEN):
         found.append(f"uses {name}")
-    if PULL_REQUEST in names and SECRET.search(text):
-        found.append("uses secrets.* in a pull_request workflow")
+    if names & UNTRUSTED and SECRET_CONTEXT.search(text):
+        found.append("uses the secrets context in an untrusted workflow")
     return found
 
 
@@ -97,7 +115,10 @@ def main() -> int:
         for message in messages:
             print(message)
         return 1
-    print("workflow-safety: no pull_request_target, no workflow_run, and no secrets.* on pull_request")
+    print(
+        "workflow-safety: no pull_request_target, no workflow_run, "
+        "and no secrets context on untrusted triggers"
+    )
     return 0
 
 
