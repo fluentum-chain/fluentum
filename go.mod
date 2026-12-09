@@ -352,4 +352,7 @@ replace (
 	github.com/cosmos/cosmos-sdk/x/staking => github.com/cosmos/cosmos-sdk v0.55.1
 	github.com/cosmos/cosmos-sdk/x/tx => github.com/cosmos/cosmos-sdk v0.55.1
 	github.com/cosmos/cosmos-sdk/x/upgrade => github.com/cosmos/cosmos-sdk v0.55.1
+
+	// Empty database values must round-trip. The SDK pins this commit for that.
+	github.com/syndtr/goleveldb => github.com/syndtr/goleveldb v1.0.1-0.20210819022825-2ae1ddf74ef7
 )
