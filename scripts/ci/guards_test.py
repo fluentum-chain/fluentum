@@ -44,7 +44,7 @@ class WorkflowSafetyTest(unittest.TestCase):
     def test_rejects_target_and_secrets(self):
         self.assertIn("uses pull_request_target", workflow_safety.problems("on:\n  pull_request_target:\n"))
         text = "on:\n  pull_request:\njobs:\n  a:\n    steps:\n      - run: echo ${{ secrets.TOKEN }}\n"
-        self.assertIn("uses secrets.* in a pull_request workflow", workflow_safety.problems(text))
+        self.assertIn("uses the secrets context in an untrusted workflow", workflow_safety.problems(text))
 
     def test_inline_pull_request_target(self):
         self.assertIn("uses pull_request_target", workflow_safety.problems("on: pull_request_target\njobs: {}\n"))
@@ -55,11 +55,31 @@ class WorkflowSafetyTest(unittest.TestCase):
 
     def test_list_pull_request_with_secrets(self):
         text = "on: [pull_request]\njobs:\n  a:\n    steps:\n      - run: echo ${{ secrets.TOKEN }}\n"
-        self.assertIn("uses secrets.* in a pull_request workflow", workflow_safety.problems(text))
+        self.assertIn("uses the secrets context in an untrusted workflow", workflow_safety.problems(text))
 
     def test_string_pull_request_with_secrets(self):
         text = "on: pull_request\njobs:\n  a:\n    run: echo ${{ secrets.DEPLOY }}\n"
-        self.assertIn("uses secrets.* in a pull_request workflow", workflow_safety.problems(text))
+        self.assertIn("uses the secrets context in an untrusted workflow", workflow_safety.problems(text))
+
+    def test_bracket_and_tojson_secrets(self):
+        forms = [
+            "on: [pull_request]\njobs:\n  a:\n    run: echo ${{ secrets['TOKEN'] }}\n",
+            'on: [pull_request]\njobs:\n  a:\n    run: echo ${{ secrets["TOKEN"] }}\n',
+            "on: pull_request\njobs:\n  a:\n    run: echo ${{ toJSON(secrets) }}\n",
+            "on:\n  pull_request_review:\njobs:\n  a:\n    run: echo ${{ secrets.TOKEN }}\n",
+            "on: [pull_request_review_comment]\njobs:\n  a:\n    run: echo ${{ secrets[format('X')] }}\n",
+            "on:\n  issue_comment:\n    types: [created]\njobs:\n  a:\n    run: echo ${{ secrets.TOKEN }}\n",
+        ]
+        for text in forms:
+            with self.subTest(text=text.split("\n", 1)[0]):
+                self.assertIn(
+                    "uses the secrets context in an untrusted workflow",
+                    workflow_safety.problems(text),
+                )
+
+    def test_job_id_named_secrets_is_not_the_context(self):
+        text = "on: pull_request\njobs:\n  secrets:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make secrets\n"
+        self.assertEqual(workflow_safety.problems(text), [])
 
     def test_workflow_run_mapping_and_inline(self):
         self.assertIn("uses workflow_run", workflow_safety.problems("on:\n  workflow_run:\n    workflows: [ci]\n"))
@@ -78,30 +98,82 @@ class WorkflowSafetyTest(unittest.TestCase):
         self.assertEqual(workflow_safety.scan(root / ".github" / "workflows"), [])
 
 
-class LockedAndReviewTest(unittest.TestCase):
-    def setUp(self):
-        text = "\n".join(
-            [
-                "* @kellyadamtan",
-                "/testdata/pq-vectors/ @kellyadamtan",
-                "/crypto/ @kellyadamtan",
-            ]
-        )
-        self.rules = locked_tests.parse_codeowners(text)
+def _review(login: str, state: str, commit_id: str) -> dict:
+    return {"user": {"login": login}, "state": state, "commit_id": commit_id}
 
+
+class LockedAndReviewTest(unittest.TestCase):
     def test_push_is_not_a_pull_request(self):
-        status, _ = locked_tests.decision([], "someone", self.rules, set(), set(), False)
+        status, _ = locked_tests.decision([], "someone", False)
         self.assertEqual(status, "skip")
 
-    def test_locked_edit_needs_owner_and_label_or_approval(self):
+    def test_kelly_locked_edit_needs_fluentum_chain_on_the_head(self):
         files = [("modified", "testdata/pq-vectors/README.md")]
-        status, _ = locked_tests.decision(files, "kellyadamtan", self.rules, set(), set(), True)
+        head = "abc123"
+        old = "def456"
+        status, _ = locked_tests.decision(files, "kellyadamtan", True)
         self.assertEqual(status, "fail")
-        status, _ = locked_tests.decision(files, "kellyadamtan", self.rules, {"locked-tests-ok"}, set(), True)
+        status, _ = locked_tests.decision(
+            files,
+            "kellyadamtan",
+            True,
+            head_sha=head,
+            reviews=[_review("fluentum-chain", "APPROVED", old)],
+        )
+        self.assertEqual(status, "fail")
+        status, message = locked_tests.decision(
+            files,
+            "kellyadamtan",
+            True,
+            head_sha=head,
+            reviews=[_review("fluentum-chain", "APPROVED", head)],
+        )
         self.assertEqual(status, "ok")
-        status, _ = locked_tests.decision(files, "kellyadamtan", self.rules, set(), {"kellyadamtan"}, True)
+        self.assertIn(head, message)
+        status, message = locked_tests.decision(files, "fluentum-chain", True, head_sha=head)
         self.assertEqual(status, "ok")
-        status, _ = locked_tests.decision(files, "outsider", self.rules, {"locked-tests-ok"}, {"kellyadamtan"}, True)
+        self.assertIn("second approval is not required", message)
+        status, message = locked_tests.decision(files, "kellyadamtan", True, reviews_readable=False)
+        self.assertEqual(status, "fail")
+        self.assertIn("could not be read", message)
+        status, _ = locked_tests.decision(
+            files,
+            "kellyadamtan",
+            True,
+            head_sha=head,
+            reviews=[_review("kellyadamtan", "APPROVED", head)],
+        )
+        self.assertEqual(status, "fail")
+
+    def test_pusher_and_commit_author_must_also_be_the_owner(self):
+        files = [("modified", "crypto/sign/sign_test.go")]
+        head = "abc123"
+        status, _ = locked_tests.decision(
+            files, "fluentum-chain", True, head_sha=head, pusher="kellyadamtan"
+        )
+        self.assertEqual(status, "fail")
+        status, _ = locked_tests.decision(
+            files,
+            "fluentum-chain",
+            True,
+            head_sha=head,
+            commit_author="fluentum-chain",
+            commit_committer="kellyadamtan",
+        )
+        self.assertEqual(status, "fail")
+        status, _ = locked_tests.decision(
+            files,
+            "fluentum-chain",
+            True,
+            commit_author="fluentum-chain",
+            commit_committer="web-flow",
+        )
+        self.assertEqual(status, "ok")
+        status, _ = locked_tests.decision(
+            files, "fluentum-chain", True, identity_readable=False
+        )
+        self.assertEqual(status, "fail")
+        status, _ = locked_tests.decision(files, "fluentum-chain", True, reviews_readable=False)
         self.assertEqual(status, "fail")
 
     def test_crypto_test_is_locked(self):
@@ -110,18 +182,20 @@ class LockedAndReviewTest(unittest.TestCase):
 
     def test_rename_and_move_out_of_a_locked_path(self):
         moved = [("renamed", "app/moved_test.go", "crypto/sign/sign_test.go")]
-        status, _ = locked_tests.decision(moved, "outsider", self.rules, set(), set(), True)
+        status, _ = locked_tests.decision(moved, "outsider", True)
         self.assertEqual(status, "fail")
         vectors = [("renamed", "notes/readme.md", "testdata/pq-vectors/README.md")]
-        status, _ = locked_tests.decision(vectors, "outsider", self.rules, set(), set(), True)
+        status, _ = locked_tests.decision(vectors, "outsider", True)
         self.assertEqual(status, "fail")
         removed = [("removed", "tests/locked/keep_test.go", "")]
-        status, _ = locked_tests.decision(removed, "outsider", self.rules, {"locked-tests-ok"}, set(), True)
+        status, _ = locked_tests.decision(removed, "outsider", True)
         self.assertEqual(status, "fail")
-        status, _ = locked_tests.decision(moved, "kellyadamtan", self.rules, {"locked-tests-ok"}, set(), True)
+        status, _ = locked_tests.decision(moved, "kellyadamtan", True)
+        self.assertEqual(status, "fail")
+        status, _ = locked_tests.decision(moved, "fluentum-chain", True)
         self.assertEqual(status, "ok")
         plain = [("renamed", "app/b_test.go", "app/a_test.go")]
-        status, _ = locked_tests.decision(plain, "outsider", self.rules, set(), set(), True)
+        status, _ = locked_tests.decision(plain, "outsider", True)
         self.assertEqual(status, "ok")
 
     def test_api_rename_keeps_previous_filename(self):
@@ -133,7 +207,7 @@ class LockedAndReviewTest(unittest.TestCase):
             }
         )
         self.assertEqual(entry[2], "crypto/sign/testdata/vector.json")
-        status, _ = locked_tests.decision([entry], "outsider", self.rules, set(), set(), True)
+        status, _ = locked_tests.decision([entry], "outsider", True)
         self.assertEqual(status, "fail")
 
     def test_norm_strips_only_a_dot_slash_prefix(self):

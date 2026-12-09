@@ -1,9 +1,12 @@
 # Owner steps
 
-These are GitHub settings. This branch does not change them. Adam does.
+These are GitHub settings. This branch does not change them. Branch
+protection is being applied by the owner, `fluentum-chain`.
 
-`@kellyadamtan` in `.github/CODEOWNERS` is a placeholder. Adam may replace
-that login with a maintainer.
+`@fluentum-chain` in `.github/CODEOWNERS` is the code owner and the approver
+for locked paths. Bots push as `kellyadamtan`. That login is not a code
+owner, and a locked-path change it authors or pushes fails unless
+`fluentum-chain` has approved the current head commit.
 
 ## Branch protection on main
 
