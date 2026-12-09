@@ -26,6 +26,8 @@ def fuzz_targets(root: Path) -> list[tuple[str, str]]:
         if not start.is_dir():
             continue
         for directory, dirnames, filenames in os_walk(start):
+            # os.walk yields str on Python older than 3.12 even when top is a Path.
+            directory = Path(directory)
             dirnames[:] = [name for name in dirnames if name not in {".git", "testdata"}]
             go_files = [name for name in filenames if name.endswith(".go")]
             if not go_files:
