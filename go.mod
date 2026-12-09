@@ -334,6 +334,9 @@ require (
 // three hook variables. scripts/prepare-hybrid-fork.py checks
 // build/forks/SHA256SUMS. A local replace is not recorded in go.sum.
 replace (
+
+	// The CLI key store uses the Cosmos keyring, the same pin as the SDK.
+	github.com/99designs/keyring => github.com/cosmos/keyring v1.2.0
 	github.com/cometbft/cometbft => ./build/forks/cometbft
 	github.com/cosmos/cosmos-sdk => ./build/forks/cosmos-sdk
 
