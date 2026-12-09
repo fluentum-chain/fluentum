@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - stage2/ci-guardrails
+      - main
   pull_request:
     branches:
       - main
@@ -138,6 +139,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install PyYAML
+        run: python3 -m pip install --user 'PyYAML==6.0.2'
       - run: make workflow-safety
       - run: make guards
 
