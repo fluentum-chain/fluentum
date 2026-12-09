@@ -18,7 +18,7 @@ make secrets
 make licence
 ```
 
-`make localnet` builds the binary and runs `scripts/devnet.sh prove`. It
+`make localnet` builds the binary and runs `scripts/localnet.sh`. It
 creates homes under `build/devnet/`, which is gitignored. Do not commit
 those homes, and do not print mnemonics or `priv_validator_key.json`.
 

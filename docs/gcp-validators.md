@@ -278,6 +278,13 @@ value.
 
 ## Faucet funding
 
+Account keys for a new chain use coin type 4400 (`app.CoinType`), not the
+Cosmos default 118. The same mnemonic at 118 and at 4400 produces different
+addresses. After this coin type is what `fluentumd` derives by default,
+derive the genesis accounts and the faucet account again. Do not fund an
+address that was computed at 118. `keys add --coin-type 118` still recovers
+an older key.
+
 The faucet is not in genesis. After the chain is producing blocks, send
 100,000,000 FLUMX (`100000000000000uflumx`) from the reserve account to
 the faucet address:

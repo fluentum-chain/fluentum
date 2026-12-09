@@ -36,9 +36,8 @@ so module default genesis uses that denomination.
 
 ## Not decided here
 
-- BIP-44 coin type. The SDK default, 118, is left unchanged. This ADR does
-  not register a coin type. A later decision is required before wallet
-  derivation is documented as a Fluentum path.
+- BIP-44 coin type. The original text left the SDK default, 118. The later
+  note below replaces that with `app.CoinType`.
 - Supply, inflation, fees, and governance parameters. Mint is wired at the
   SDK default so the binary links. That default is not a tokenomics decision.
 - A mainnet chain id. None is reserved by this ADR.
@@ -56,3 +55,17 @@ inflation 0, mint `max_supply` equal to total supply, 10,000,000 FLUMX
 per validator, and a 960,000,000 FLUMX testnet reserve. Those figures are
 a testnet draft, not a mainnet or tokenomics decision in this ADR. See
 `docs/gcp-validators.md`. No mainnet chain id is reserved.
+
+## Later note (9 December 2026)
+
+New account keys use BIP-44 coin type 4400 (`0x1130`), the constant
+`app.CoinType`. The default path is `m/44'/4400'/0'/0/0`. Index 4400 is not
+in the SLIP-0044 table, and this repository does not register it. The draft
+row is `docs/slip-0044-registration-draft.md`. Until that registration is
+accepted, 4400 is an unregistered index.
+
+`fluentumd keys add --coin-type 118` still derives the previous Cosmos path.
+A key derived at 118 and a key derived at 4400 from the same mnemonic are
+different addresses. Faucet and genesis accounts that were created at 118
+must be derived again before they are used with this coin type. See
+`docs/gcp-validators.md` and `docs/devnet.md`.

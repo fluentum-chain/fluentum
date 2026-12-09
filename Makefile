@@ -77,7 +77,7 @@ proto: tools
 # Prove a single-validator node and a four-validator local testnet.
 # Homes, keyrings, and logs stay under build/devnet and are not committed.
 localnet: build
-	bash scripts/devnet.sh prove
+	bash scripts/localnet.sh
 
 release:
 	mkdir -p $(BUILD_DIR)/release

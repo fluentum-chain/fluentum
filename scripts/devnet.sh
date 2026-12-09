@@ -8,6 +8,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+# shellcheck source=coin-type.sh
+source "$ROOT/scripts/coin-type.sh"
 
 BIN="${BIN:-$ROOT/build/fluentumd}"
 BASE="${DEVNET_DIR:-$ROOT/build/devnet}"
@@ -130,8 +132,9 @@ prove_single() {
   rm -rf "$home"
   "$BIN" init localnode --chain-id "$chain" --home "$home" >"$LOGDIR/single-init.log" 2>&1
   local val recip
-  val="$(json_field address "$BIN" keys add validator --keyring-backend "$KEYRING" --home "$home" --no-backup)"
-  recip="$(json_field address "$BIN" keys add recipient --keyring-backend "$KEYRING" --home "$home" --no-backup)"
+  # --coin-type is app.CoinType via scripts/coin-type.sh. Pass 118 only to recover an older key.
+  val="$(json_field address "$BIN" keys add validator --keyring-backend "$KEYRING" --home "$home" --coin-type "$FLUENTUM_COIN_TYPE" --no-backup)"
+  recip="$(json_field address "$BIN" keys add recipient --keyring-backend "$KEYRING" --home "$home" --coin-type "$FLUENTUM_COIN_TYPE" --no-backup)"
   "$BIN" genesis add-genesis-account "$val" "1000000000000${DENOM}" --home "$home" >"$LOGDIR/single-genesis.log" 2>&1
   "$BIN" genesis gentx validator "100000000${DENOM}" \
     --home "$home" \
@@ -160,6 +163,7 @@ prove_four() {
   local chain="fluentum-local-4"
   local node="tcp://127.0.0.1:26657"
   rm -rf "$out"
+  # init-files derives accounts at the sealed coin type, app.CoinType.
   "$BIN" testnet init-files \
     --chain-id "$chain" \
     --validator-count 4 \

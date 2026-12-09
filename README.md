@@ -43,7 +43,7 @@ a PNG, so it is not used as a logo here.
   `982ce2ed40d2d4f34d7db3f0980b66736d3ddac50e1dfa8ba62c9cd81b83735f`.
 - `fluentumd version` prints `phase1` and the Cosmos SDK version baked
   into the binary.
-- `make localnet` runs `scripts/devnet.sh prove`. That starts a single
+- `make localnet` runs `scripts/localnet.sh`. That starts a single
   validator on `fluentum-local-1`, waits for a block, submits one bank
   send, stops that node, then does the same for four validators on
   `fluentum-local-4`. Homes stay under `build/devnet/` and are not

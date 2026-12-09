@@ -12,7 +12,8 @@ ML-DSA-65 is not enabled. See `docs/ml-dsa.md` for how to turn it on later.
 The local four-validator proof uses `fluentum-local-4` so it does not
 share that chain id. See `docs/adr/0002-naming.md`.
 
-`make localnet` builds `fluentumd` and runs both proofs in order. The script
+`make localnet` builds `fluentumd` and runs `scripts/localnet.sh`, which runs
+both proofs in order. The script
 stops the single node before it starts the four-validator network, then
 stops that network when it exits. Heights and transaction hashes are
 appended to `build/devnet/result.txt`.
@@ -48,6 +49,14 @@ exist, so queries fail and a restarted node cannot load state. CometBFT's
 own block store stays on goleveldb.
 
 ## Keys
+
+`scripts/localnet.sh` and `scripts/devnet.sh` derive account keys at
+`FLUENTUM_COIN_TYPE`, which is `app.CoinType` (4400,
+`m/44'/4400'/0'/0/0`). `fluentumd testnet init-files` uses that same sealed
+default. A key created earlier at coin type 118 has a different address.
+Recover that key with `fluentumd keys add --coin-type 118 --recover`.
+Local genesis accounts are created by these scripts, so a new run derives
+them at 4400. Do not reuse an address that was computed at 118.
 
 Homes are under `build/devnet/`. That directory is gitignored, as are
 `priv_validator_key.json`, `node_key.json`, and `keyring-test/`.
