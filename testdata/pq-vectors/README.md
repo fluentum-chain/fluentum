@@ -1,7 +1,8 @@
 # Post-quantum test vectors
 
-This directory is reserved for hybrid ML-DSA and Ed25519 signing vectors.
-The vectors themselves arrive with the signing work on a separate branch.
+`hybrid-ed25519-ml-dsa-65.json` holds public keys and signatures for the
+hybrid scheme. It does not hold private keys. Each vector is reproduced
+from a public label, as `crypto/hybrid` checks.
 
 The directory is locked. A pull request that edits or deletes files here
 must come from a code owner and carry the `locked-tests-ok` label or a
