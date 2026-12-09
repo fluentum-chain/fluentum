@@ -9,5 +9,10 @@
 
 /consensus/ @kellyadamtan
 /crypto/ @kellyadamtan
+/crypto/**/testdata/ @kellyadamtan
+/consensus/**/testdata/ @kellyadamtan
 /testdata/pq-vectors/ @kellyadamtan
 /tests/locked/ @kellyadamtan
+/scripts/ci/ @kellyadamtan
+/Makefile @kellyadamtan
+/semgrep/ @kellyadamtan
