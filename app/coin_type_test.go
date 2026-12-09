@@ -68,6 +68,18 @@ func TestShellCoinTypeMatchesConstant(t *testing.T) {
 	if uint32(n) != CoinType {
 		t.Fatalf("shell coin type %s, app.CoinType %d", found, CoinType)
 	}
+
+	initNode, err := os.ReadFile("../scripts/gcp/init-node.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(initNode)
+	if !strings.Contains(text, `source "$_coin_type_sh"`) {
+		t.Fatal("init-node.sh does not source scripts/coin-type.sh")
+	}
+	if !strings.Contains(text, `--coin-type "$FLUENTUM_COIN_TYPE"`) {
+		t.Fatal("init-node.sh does not pass --coin-type \"$FLUENTUM_COIN_TYPE\"")
+	}
 }
 
 func addressForCoinType(t *testing.T, coinType uint32) string {

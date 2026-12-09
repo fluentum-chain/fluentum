@@ -4,6 +4,18 @@
 # The mnemonic, priv_validator_key.json, and node_key.json are not printed.
 set -euo pipefail
 
+# One source of truth with app.CoinType. Use a preset value, otherwise
+# scripts/coin-type.sh next to this directory.
+if [[ -z "${FLUENTUM_COIN_TYPE:-}" ]]; then
+  _coin_type_sh="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../coin-type.sh"
+  if [[ ! -f "$_coin_type_sh" ]]; then
+    echo "FLUENTUM_COIN_TYPE is unset and scripts/coin-type.sh was not found" >&2
+    exit 1
+  fi
+  # shellcheck source=../coin-type.sh
+  source "$_coin_type_sh"
+fi
+
 CHAIN_ID=fluentum-testnet-1
 DENOM=uflumx
 # Live testnet amounts: 10,000,000 FLUMX stake and account balance per validator.
@@ -68,7 +80,7 @@ fi
 
 if ! run keys show "$MONIKER" --address --keyring-backend test --home "$HOME_DIR" >/dev/null 2>&1; then
   # stdout is JSON and includes the mnemonic. It is parsed and discarded.
-  addr="$(run keys add "$MONIKER" --keyring-backend test --home "$HOME_DIR" --no-backup --output json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["address"])')"
+  addr="$(run keys add "$MONIKER" --keyring-backend test --home "$HOME_DIR" --coin-type "$FLUENTUM_COIN_TYPE" --no-backup --output json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["address"])')"
   run genesis add-genesis-account "$addr" "$BALANCE" --home "$HOME_DIR" >/dev/null 2>&1
 fi
 

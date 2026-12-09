@@ -6,8 +6,8 @@ accepted in [SLIP-0044](https://github.com/satoshilabs/slips/blob/master/slip-00
 
 The table on the master branch was checked on 9 December 2026. Index 4400
 was not present. The symbol `FLUMX` was not present. The coin name
-Fluentum was not present. Indices 4400 through 4429 were all absent, so
-4400 is not a neighbour of a registered row. It is also not one of the
+Fluentum was not present. The nearest registered indexes are 4343 and
+4444. It is also not one of the
 Cosmos-family indexes built from 118.
 
 ## Proposed row
