@@ -18,7 +18,7 @@ LD_VERSION := -X $(VERSION_PKG).Name=fluentum \
 	-X $(VERSION_PKG).Version=$(VERSION) \
 	-X $(VERSION_PKG).Commit=$(COMMIT)
 
-.PHONY: build test lint vet vuln proto localnet release secrets licence tools install-hooks clean guards signing-guard fuzz-smoke workflow-safety prepare
+.PHONY: build test lint vet vuln proto localnet release gcp-binary secrets licence tools install-hooks clean guards signing-guard fuzz-smoke workflow-safety prepare
 
 prepare:
 	python3 scripts/prepare-hybrid-fork.py
@@ -92,6 +92,9 @@ release: prepare
 	rm -f $(BUILD_DIR)/release/$(APP)-linux-amd64.second
 	cd $(BUILD_DIR)/release && sha256sum $(APP)-linux-amd64 > checksums.txt
 	cat $(BUILD_DIR)/release/checksums.txt
+
+gcp-binary:
+	bash scripts/gcp/build.sh
 
 secrets: tools $(TOOL_BIN)/gitleaks
 	GITLEAKS=$(TOOL_BIN)/gitleaks bash scripts/gitleaks-fixture.sh

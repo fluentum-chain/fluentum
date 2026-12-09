@@ -12,9 +12,9 @@ These were called out in review and are not implemented on this branch.
    commits on the branch, or the full git history on a push.
 
 3. Semgrep is installed at 1.188.0. The `p/golang` rules are downloaded when
-   the job runs and are not pinned to a ruleset revision. The scan covers
-   `app`, `cmd`, `internal`, `crypto`, and `consensus`, not every Go file
-   in the repository.
+   the job runs and are not hash-pinned to a ruleset revision. The scan
+   covers `app`, `cmd`, `internal`, `crypto`, and `consensus`, not every Go
+   file in the repository.
 
 4. The pull request files API is not checked for the 3000-file cap. A
    truncated list would not fail the job.

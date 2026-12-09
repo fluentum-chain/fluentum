@@ -1,14 +1,19 @@
 # Threat model (draft)
 
-Date: 2026-12-03. This is a one-page draft for the Phase 0 skeleton. There is
-no running chain, no public testnet, and no audit.
+Date: 2026-12-03. This is a one-page draft written for the Phase 0
+skeleton, before `fluentum-testnet-1` went live. It is outdated on
+deployment scope: a private four-validator testnet, a website full node,
+and a faucet now exist. A new draft is needed for those. There is still
+no public validator RPC, no mainnet, and no audit.
 
 ## What exists today
 
 A public Git repository and a `fluentumd` binary that builds from source.
-The binary wires stock Cosmos SDK modules. `init` and `start` are present
-as SDK commands and have not been acceptance-tested. No node is deployed.
-No cloud server is part of this phase.
+The binary wires stock Cosmos SDK modules. A private four-validator
+testnet (`fluentum-testnet-1`) and a website full node now run on Google
+Cloud. Validator RPC, REST, and gRPC are not public. See `README.md` and
+`docs/gcp-validators.md`. This draft does not yet model the faucet or
+the website API.
 
 Git history from before this restart is still in the clone. Keys that were
 committed in that history are compromised and must not be used. They are
@@ -16,10 +21,10 @@ not in the current tree.
 
 ## Assets
 
-| Asset | State in Phase 0 |
+| Asset | State |
 | --- | --- |
-| Validator and account keys | Not created by this branch. Old keys in git history are dead |
-| Testnet tokens | None. No chain is running. Tokens have no value when a testnet exists later |
+| Validator and account keys | Created on the validator VMs. They stay on those VMs. Old keys in git history are dead and must not be reused |
+| Testnet tokens | Exist on `fluentum-testnet-1`. They have no value |
 | Source and release binary | Public. The supply chain is the Go module proxy plus CI |
 | Operator configuration | Not published. Defaults bind RPC, P2P, gRPC, pprof, and Prometheus to 127.0.0.1. REST is disabled |
 
@@ -30,9 +35,9 @@ not in the current tree.
 - A process that loads code which was not in the reviewed binary.
 - A node started from the default config and reachable on a public interface.
 
-Not in scope yet: a public RPC, a faucet, a remote signer, an external
-validator set, and any system that holds value. Those need a new draft of
-this document before they exist.
+Not fully modeled in this draft: the website full node and API, the
+faucet, a remote signer, and any system that holds value. Those need a
+new draft. Validator RPC remains private. Testnet tokens have no value.
 
 ## Controls in this phase
 
@@ -49,6 +54,6 @@ this document before they exist.
 
 ## Residual risk
 
-The binary has not been run as a chain. A vulnerability in the SDK or
-CometBFT is inherited. Private vulnerability reporting is not enabled on
-the GitHub repository yet; see `SECURITY.md` and `docs/owner-steps.md`.
+The live testnet inherits vulnerabilities in the SDK or CometBFT.
+Private vulnerability reporting is not enabled on the GitHub repository
+yet; see `SECURITY.md` and `docs/owner-steps.md`.

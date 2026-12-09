@@ -27,7 +27,7 @@ const (
 
 	// ChainIDLocal is the chain id for a local node or local testnet.
 	ChainIDLocal = "fluentum-local-1"
-	// ChainIDTestnet is the chain id reserved for a future public testnet.
+	// ChainIDTestnet is the chain id of the live private testnet.
 	ChainIDTestnet = "fluentum-testnet-1"
 
 	// Bech32 prefixes derived from AccountAddrPrefix with the SDK parts

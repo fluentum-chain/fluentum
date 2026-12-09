@@ -9,6 +9,7 @@ generation cases from the FIPS 204 sample set. `crypto/hybrid` derives
 each seed and compares the public and private encodings.
 
 The directory is locked. A pull request that edits or deletes files here
-passes when `fluentum-chain` authored the change. Anyone else needs an
-approving review from `fluentum-chain` on the current head commit. See
-`docs/CHECKS.md`.
+passes without a review when `fluentum-chain` authored a GitHub-verified
+head commit and sent the event. Anyone else, and any unverified commit,
+needs an approving review from `fluentum-chain` on the current head commit.
+See `docs/CHECKS.md`.

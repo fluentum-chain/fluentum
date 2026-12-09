@@ -35,6 +35,10 @@ func initAppConfig() (string, interface{}) {
 	// Telemetry stays at the SDK default, which is disabled. The field is
 	// deprecated in favour of OpenTelemetry and is not set here.
 	srvCfg.BlockExecutor = serverconfig.BlockExecutorSequential
+	// goleveldb's iterator makes IAVL report "version does not exist" after
+	// the first commit on store/v2, so a node cannot serve queries or restart.
+	// Pebble is the backend that loads those versions.
+	srvCfg.AppDBBackend = "pebbledb"
 	return serverconfig.DefaultConfigTemplate, srvCfg
 }
 

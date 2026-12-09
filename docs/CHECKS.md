@@ -32,9 +32,11 @@ It does not mean a chain is producing blocks.
 `pull_request_target` or `workflow_run`, in a string, a list, or a mapping,
 or if the secrets context is used in a workflow that triggers on
 `pull_request`, `pull_request_review`, `pull_request_review_comment`, or
-`issue_comment`. That includes `secrets.NAME`, `secrets['NAME']`,
-`secrets["NAME"]`, and `toJSON(secrets)`.
-The job token is read-only. No deploy key is configured.
+`issue_comment`. Inside `${{ }}`, the token `secrets` counts, including
+`secrets.NAME`, `secrets['NAME']`, `secrets["NAME"]`, `toJSON(secrets)`,
+`join(secrets.*, ...)`, `format('{0}', secrets.X)`, and `!secrets`. A
+job-level `secrets` key, including `secrets: inherit`, fails on those
+events too. The job token is read-only. No deploy key is configured.
 
 ## Signing
 
@@ -52,16 +54,22 @@ in its own `go test -fuzz=<Name> -fuzztime=10s` process.
 `testdata/pq-vectors/`, a `*_test.go` file under `consensus/` or `crypto/`,
 or anything under `crypto/**/testdata` or `consensus/**/testdata`. A rename
 or deletion counts: both the new path and `previous_filename` are checked.
-`fluentum-chain` is the trusted owner. A change authored and pushed by
-`fluentum-chain` passes without a second approval. A change authored or
-pushed by anyone else, including `kellyadamtan` (the login bots push as),
-fails unless `fluentum-chain` has an `APPROVED` review on the current head
-SHA. An approval of an older commit does not count, and the
-`locked-tests-ok` label is not a bypass. If the review list cannot be read,
+`fluentum-chain` is the trusted owner. The check runs on `opened`,
+`reopened`, `synchronize`, and `ready_for_review`. A change passes without
+a second approval when `fluentum-chain` is the pull-request author, the
+event sender, and the head commit author, the committer is `fluentum-chain`
+or GitHub's web-flow account, and `commit.verification.verified` is true.
+Anyone else, including `kellyadamtan` (the login bots push as), and any
+owner commit that is not verified, fails unless `fluentum-chain` has an
+`APPROVED` review on the current head SHA. An approval of an older commit
+does not count. A later `DISMISSED` or `CHANGES_REQUESTED` review replaces
+an approval. A `COMMENTED` review does not. An empty author or sender
+fails. The `locked-tests-ok` label is not a bypass, and the workflow does
+not run on `labeled` or `unlabeled`. If the review list cannot be read,
 the job fails. If the head commit cannot be read, the change is not treated
-as owner-authored. The script reads that through the
-GitHub API with the job token. On a branch push there is no pull request,
-so the job says so and passes.
+as owner-authored. The script reads that through the GitHub API with the
+job token. On a branch push there is no pull request, so the job says so
+and passes.
 
 `Outside contributor` fails a pull request from a fork, or from someone who
 is not an owner, member, or collaborator, when it changes non-test Go and

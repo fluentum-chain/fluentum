@@ -50,4 +50,7 @@ func TestDefaultListenersAreLoopback(t *testing.T) {
 	if cfg.MinGasPrices != "0uflumx" {
 		t.Fatalf("min gas prices %q", cfg.MinGasPrices)
 	}
+	if cfg.AppDBBackend != "pebbledb" {
+		t.Fatalf("app db backend %q", cfg.AppDBBackend)
+	}
 }
