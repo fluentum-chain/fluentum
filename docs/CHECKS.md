@@ -1,0 +1,67 @@
+# How we'll know it works
+
+These are the checks for this branch. A green run means the script passed.
+It does not mean a chain is producing blocks.
+
+## Build, types, and tests
+
+- `Build` compiles `fluentumd`.
+- `Vet` runs `go vet` on every package.
+- `Lint` runs golangci-lint v2.15.0, including gosec.
+- `Test` runs `go test -race`.
+- `Guard tests` are the Python unit tests in `scripts/ci/guards_test.py`,
+  run inside `Workflow safety`.
+
+## Supply chain
+
+- `Secrets` runs gitleaks v8.30.1 on the working tree and checks that a
+  temporary fixture outside the tree is detected.
+- `Vulnerability scan` runs govulncheck. `GO-2026-5932` is a documented
+  exception in `docs/vuln-exceptions.md`. The job prints that id. It is not
+  a silent ignore. A reviewer must sign off before the review date moves.
+- `Semgrep` runs Semgrep 1.188.0 with the `p/golang` rules and
+  `semgrep/fluentum.yml`.
+- `Licence` checks the Apache-2.0 `LICENSE` and dependency licences.
+- `Release` builds the linux binary twice, compares the bytes, and runs
+  govulncheck on the binary with the same exception list.
+
+## Workflow safety
+
+`Workflow safety` fails if any file in `.github/workflows` uses
+`pull_request_target`, or uses `secrets.*` in a workflow that also triggers
+on `pull_request`. Workflows use the `pull_request` trigger only. The job
+token is read-only. No deploy key is configured.
+
+## Signing
+
+`Signing guard` looks for classical signature APIs in first-party Go, outside
+`crypto/hybrid/`. The patterns and the allowlist are files under `scripts/`.
+The mode file is `report` until hybrid signing code lands, so findings are
+printed and the job still passes. `docs/signing-guard.md` says how to switch
+it to `enforce`.
+
+`Fuzz smoke` runs `go test -fuzz=Fuzz -fuzztime=10s` for any `Fuzz*` function
+under `crypto/` or `consensus/`. There are none yet, so the job reports that
+and passes.
+
+## Review gates
+
+`Locked tests` fails a pull request that edits `tests/locked/`,
+`testdata/pq-vectors/`, or a `*_test.go` file under `consensus/` or `crypto/`,
+unless the author is a code owner of those files and the pull request has the
+label `locked-tests-ok` or an approving review from a code owner. The script
+reads that through the GitHub API with the job token. On a branch push there
+is no pull request, so the job says so and passes.
+
+`Outside contributor` fails a pull request from a fork, or from someone who
+is not an owner, member, or collaborator, when it changes non-test Go and
+does not add or modify a `*_test.go` file. A docs-only pull request is exempt.
+
+`Crypto review flag` prints `CRYPTO_REVIEW=required` when a pull request
+touches `consensus/`, `crypto/`, `testdata/pq-vectors/`, or a path whose name
+contains signing or key material. The job does not fail. A human review is
+required only after branch protection and code-owner review are turned on.
+That is an owner setting, listed in `docs/owner-steps.md`.
+
+`@kellyadamtan` is the placeholder code owner. Adam may name a maintainer
+by editing `CODEOWNERS`.

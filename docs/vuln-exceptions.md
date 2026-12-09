@@ -20,7 +20,7 @@ minimum version selected above the SDK's v1.5.3 requirement.
 
 | ID | Module | Review by | Reason |
 | --- | --- | --- | --- |
-| GO-2026-5932 | `golang.org/x/crypto/openpgp@v0.1.0-deprecated` | 2027-03-03 | Cosmos SDK v0.55.1 reaches this package through its keyring and ASCII-armour code. govulncheck reports no fixed version. Fluentum does not call the package. Dropping it means waiting for an SDK release that stops importing it. |
+| GO-2026-5932 | `golang.org/x/crypto/openpgp@v0.1.0-deprecated` | 2027-03-03 | Cosmos SDK v0.55.1 reaches this package through its keyring and ASCII-armour code. govulncheck reports no fixed version. Fluentum does not call the package. Dropping it means waiting for an SDK release that stops importing it. This is an explicit exception, not a hidden ignore. A reviewer must sign off before the review date is extended. The vulnerability job prints the id on every run. |
 
 The id and date are also in `scripts/govulncheck-allow.txt`, which the CI
 script reads. The two files must match. When the review date passes, the

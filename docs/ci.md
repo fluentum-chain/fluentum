@@ -1,19 +1,29 @@
 # Continuous integration
 
-Workflow: `.github/workflows/ci.yml`. It runs on a push to `restart/phase0`
-and on pull requests. Branch protection is not configured in this
-repository; see `docs/owner-steps.md`.
+Workflow: `.github/workflows/ci.yml`. It runs on a push to
+`stage2/ci-guardrails` and on a pull request into `main`. The trigger is
+`pull_request`, not `pull_request_target`. Branch protection is not
+configured; see `docs/owner-steps.md`. What each job means is in
+`docs/CHECKS.md`.
 
-| Job | Command | Pass condition |
+| Job name | Command | Pass condition |
 | --- | --- | --- |
-| build | `make build`, then `fluentumd version` | The binary is produced |
-| test | `make test` | `go test -race -count=1 ./...` passes |
-| lint | `make lint` | `golangci-lint` v2.15.0, with `gosec`, reports nothing |
-| vuln | `make vuln` | `govulncheck` source mode reports no reachable vulnerability outside `docs/vuln-exceptions.md` |
-| release | `make release`, then `make vuln-binary` | Two release builds are byte-identical, checksums are written, and the binary scan matches the same exception list |
-| secrets | `make secrets` | The working tree is clean and a planted fixture outside the tree is detected |
-| proto | `make proto` | `buf` v1.75.0 `buf lint` passes |
-| licence | `make licence` | `LICENSE` is Apache-2.0 and `go-licenses` accepts the `fluentumd` dependency set |
+| Build | `make build`, then `fluentumd version` | The binary is produced |
+| Vet | `make vet` | `go vet ./...` passes |
+| Test | `make test` | `go test -race -count=1 ./...` passes |
+| Lint | `make lint` | `golangci-lint` v2.15.0, with `gosec`, reports nothing |
+| Vulnerability scan | `make vuln` | `govulncheck` source mode reports no reachable vulnerability outside `docs/vuln-exceptions.md`. `GO-2026-5932` is printed; it is not hidden |
+| Release | `make release`, then `make vuln-binary` | Two release builds are byte-identical, checksums are written, and the binary scan matches the same exception list |
+| Secrets | `make secrets` | The working tree is clean and a planted fixture outside the tree is detected |
+| Semgrep | Semgrep 1.188.0 | `p/golang` and `semgrep/fluentum.yml` report no errors |
+| Workflow safety | `make workflow-safety` and `make guards` | No `pull_request_target`, no `secrets.*` on a pull request workflow, and the guard unit tests pass |
+| Signing guard | `make signing-guard` | The script runs. Mode is `report` until hybrid signing lands |
+| Fuzz smoke | `make fuzz-smoke` | Any `Fuzz*` target under `crypto/` or `consensus/` runs for 10 seconds. None exist yet |
+| Locked tests | `scripts/ci/locked_tests.py` | On a push, the job passes. On a pull request, locked test edits need a code owner plus a label or approval |
+| Outside contributor | `scripts/ci/outside_contributor.py` | Outside pull requests that change production Go also change a test. Docs-only pull requests pass |
+| Crypto review flag | `scripts/ci/crypto_review.py` | Prints whether a human review is indicated. Does not fail the build |
+| Proto | `make proto` | `buf` v1.75.0 `buf lint` passes |
+| Licence | `make licence` | `LICENSE` is Apache-2.0 and `go-licenses` accepts the `fluentumd` dependency set |
 
 ## buf breaking
 
@@ -43,6 +53,7 @@ and the matching GitHub release:
 | buf | v1.75.0 |
 | gitleaks | v8.30.1 release binary, SHA-256 `551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb` |
 | go-licenses | v2.0.1 |
+| Semgrep | 1.188.0, installed with `pip install semgrep==1.188.0`. Released 2 December 2026 |
 
 gitleaks v8.30.1 is the latest release as of 3 December 2026. Its Go module
 does not compile with Go 1.26.11 (a dependency API mismatch). The Makefile

@@ -33,8 +33,8 @@ a PNG, so it is not used as a logo here.
   `uflumx`, RPC on `127.0.0.1:26657`, P2P on `127.0.0.1:26656`, pprof on
   `127.0.0.1:6060`, REST disabled, and gRPC on `127.0.0.1:9090`.
 
-Continuous integration on `restart/phase0` runs the checks above. See
-`docs/ci.md`.
+Continuous integration on this branch runs on a push here and on a pull
+request into `main`. See `docs/ci.md` and `docs/CHECKS.md`.
 
 ## What does not work
 
