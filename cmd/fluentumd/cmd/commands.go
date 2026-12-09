@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
 
 	"cosmossdk.io/log/v2"
 	dbm "github.com/cosmos/cosmos-db"
@@ -9,6 +10,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/fluentum-chain/fluentum/app"
+	"github.com/fluentum-chain/fluentum/crypto/hybrid"
 
 	"github.com/cosmos/cosmos-sdk/client"
 	"github.com/cosmos/cosmos-sdk/client/debug"
@@ -27,8 +29,22 @@ import (
 func initRootCmd(rootCmd *cobra.Command, txConfig client.TxConfig, basicManager module.BasicManager) {
 	sdk.GetConfig().Seal()
 
+	initCmd := genutilcli.InitCmd(basicManager, app.DefaultNodeHome)
+	consensusAlgo := initCmd.Flags().Lookup(genutilcli.FlagConsensusKeyAlgo)
+	if consensusAlgo == nil {
+		panic("consensus key algorithm flag is missing")
+	}
+	consensusAlgo.DefValue = hybrid.KeyType
+	if err := consensusAlgo.Value.Set(hybrid.KeyType); err != nil {
+		panic(err)
+	}
+	initCmd.PreRunE = rejectNonHybridConsensus
+
+	keysCmd := keys.Commands()
+	setHybridKeyTypeDefault(keysCmd)
+
 	rootCmd.AddCommand(
-		genutilcli.InitCmd(basicManager, app.DefaultNodeHome),
+		initCmd,
 		debug.Cmd(),
 		pruning.Cmd(newApp, app.DefaultNodeHome),
 		snapshot.Cmd(newApp),
@@ -41,8 +57,29 @@ func initRootCmd(rootCmd *cobra.Command, txConfig client.TxConfig, basicManager 
 		genesisCommand(txConfig, basicManager),
 		queryCommand(),
 		txCommand(),
-		keys.Commands(),
+		keysCmd,
 	)
+}
+
+func rejectNonHybridConsensus(cmd *cobra.Command, _ []string) error {
+	algo, err := cmd.Flags().GetString(genutilcli.FlagConsensusKeyAlgo)
+	if err != nil {
+		return err
+	}
+	if algo != hybrid.KeyType {
+		return fmt.Errorf("consensus key algorithm %q is rejected; this chain requires %s", algo, hybrid.KeyType)
+	}
+	return nil
+}
+
+func setHybridKeyTypeDefault(cmd *cobra.Command) {
+	if flag := cmd.Flags().Lookup("key-type"); flag != nil {
+		flag.DefValue = hybrid.KeyType
+		_ = flag.Value.Set(hybrid.KeyType)
+	}
+	for _, child := range cmd.Commands() {
+		setHybridKeyTypeDefault(child)
+	}
 }
 
 func genesisCommand(txConfig client.TxConfig, basicManager module.BasicManager) *cobra.Command {

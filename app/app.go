@@ -95,6 +95,9 @@ import (
 	"github.com/cosmos/cosmos-sdk/x/upgrade"
 	upgradekeeper "github.com/cosmos/cosmos-sdk/x/upgrade/keeper"
 	upgradetypes "github.com/cosmos/cosmos-sdk/x/upgrade/types"
+
+	hybridkeys "github.com/fluentum-chain/fluentum/crypto/keys/hybrid"
+	_ "github.com/fluentum-chain/fluentum/crypto/wire"
 )
 
 var (
@@ -144,6 +147,7 @@ type FluentumApp struct {
 	BasicModuleManager module.BasicManager
 
 	configurator module.Configurator
+	anteHandler  sdk.AnteHandler
 }
 
 // NewFluentumApp constructs the application. loadLatest reads the database
@@ -181,6 +185,8 @@ func NewFluentumApp(
 
 	std.RegisterLegacyAminoCodec(legacyAmino)
 	std.RegisterInterfaces(interfaceRegistry)
+	hybridkeys.RegisterLegacyAminoCodec(legacyAmino)
+	hybridkeys.RegisterInterfaces(interfaceRegistry)
 
 	bApp := baseapp.NewBaseApp(AppName, logger, db, txConfig.TxDecoder(), baseAppOptions...)
 	bApp.SetVersion(version.Version)
@@ -486,12 +492,12 @@ func orderedStores(keys map[string]*storetypes.KVStoreKey) []storetypes.StoreKey
 }
 
 func (app *FluentumApp) setAnteHandler(txConfig client.TxConfig) {
-	anteHandler, err := ante.NewAnteHandler(ante.HandlerOptions{
+	inner, err := ante.NewAnteHandler(ante.HandlerOptions{
 		AccountKeeper:   app.AccountKeeper,
 		BankKeeper:      app.BankKeeper,
 		SignModeHandler: txConfig.SignModeHandler(),
 		FeegrantKeeper:  app.FeeGrantKeeper,
-		SigGasConsumer:  ante.DefaultSigVerificationGasConsumer,
+		SigGasConsumer:  hybridSigGasConsumer,
 		SigVerifyOptions: []ante.SigVerificationDecoratorOption{
 			ante.WithUnorderedTxGasCost(ante.DefaultUnorderedTxGasCost),
 			ante.WithMaxUnorderedTxTimeoutDuration(ante.DefaultMaxTimeoutDuration),
@@ -500,7 +506,11 @@ func (app *FluentumApp) setAnteHandler(txConfig client.TxConfig) {
 	if err != nil {
 		panic(fmt.Errorf("ante handler: %w", err))
 	}
-	app.SetAnteHandler(anteHandler)
+	handler := func(ctx sdk.Context, tx sdk.Tx, simulate bool) (sdk.Context, error) {
+		return (hybridPubKeyDecorator{}).AnteHandle(ctx, tx, simulate, inner)
+	}
+	app.anteHandler = handler
+	app.SetAnteHandler(handler)
 }
 
 func (app *FluentumApp) setPostHandler() {

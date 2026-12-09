@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/fluentum-chain/fluentum/app"
+	hybridkeys "github.com/fluentum-chain/fluentum/crypto/keys/hybrid"
 
 	"github.com/cosmos/cosmos-sdk/client"
 	"github.com/cosmos/cosmos-sdk/client/config"
@@ -39,7 +40,8 @@ func NewRootCmd() *cobra.Command {
 		WithInput(os.Stdin).
 		WithAccountRetriever(types.AccountRetriever{}).
 		WithHomeDir(app.DefaultNodeHome).
-		WithViper(app.EnvPrefix)
+		WithViper(app.EnvPrefix).
+		WithKeyringOptions(hybridkeys.KeyringOption())
 
 	rootCmd := &cobra.Command{
 		Use:           app.BinaryName,

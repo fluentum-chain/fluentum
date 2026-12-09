@@ -328,7 +328,14 @@ require (
 // The v0.55.1 tag keeps these packages inside github.com/cosmos/cosmos-sdk.
 // Older nested modules are still on the proxy and would be selected instead.
 // Point them back at v0.55.1. Do not point them at CometBFT v1.x.
+//
+// build/cometbft and build/cosmos-sdk are produced by
+// scripts/prepare-hybrid-fork.py. They are the v0.40.0 and v0.55.1
+// sources plus the hybrid public-key field and the three hook variables.
 replace (
+	github.com/cometbft/cometbft => ./build/cometbft
+	github.com/cosmos/cosmos-sdk => ./build/cosmos-sdk
+
 	github.com/cosmos/cosmos-sdk/x/auth => github.com/cosmos/cosmos-sdk v0.55.1
 	github.com/cosmos/cosmos-sdk/x/authz => github.com/cosmos/cosmos-sdk v0.55.1
 	github.com/cosmos/cosmos-sdk/x/bank => github.com/cosmos/cosmos-sdk v0.55.1
