@@ -8,16 +8,29 @@ KEY_MARKERS = ("signing", "privkey", "pubkey", "private_key", "consensus_key")
 
 
 def norm(path: str) -> str:
-    return path.replace("\\", "/").lstrip("./")
+    """Normalise a repo path.
+
+    Only a leading "./" prefix is removed, and it may repeat ("././a").
+    ".github" and ".." are left intact. str.lstrip("./") is not used,
+    because that strips every leading ".", "/" character.
+    """
+    rel = path.replace("\\", "/")
+    while rel.startswith("./"):
+        rel = rel[2:]
+    return rel
 
 
 def is_locked_test(path: str) -> bool:
     rel = norm(path)
     if any(rel.startswith(prefix) for prefix in LOCKED_TEST_DIRS):
         return True
+    parts = rel.split("/")
+    if "testdata" in parts:
+        parent = parts[: parts.index("testdata")]
+        if "crypto" in parent or "consensus" in parent:
+            return True
     if not rel.endswith("_test.go"):
         return False
-    parts = rel.split("/")
     return "consensus" in parts or "crypto" in parts
 
 

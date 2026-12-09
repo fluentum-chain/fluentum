@@ -8,13 +8,17 @@ lands on another branch.
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
 
+FUZZ_FUNC = re.compile(r"^func\s+(Fuzz[A-Za-z0-9_]+)\s*\(", re.MULTILINE)
 
-def packages_with_fuzz(root: Path) -> list[str]:
-    found = []
+
+def fuzz_targets(root: Path) -> list[tuple[str, str]]:
+    """Return (package, FuzzName) pairs. One entry per Fuzz function."""
+    found: list[tuple[str, str]] = []
     for base in ("crypto", "consensus"):
         start = root / base
         if not start.is_dir():
@@ -25,11 +29,18 @@ def packages_with_fuzz(root: Path) -> list[str]:
             if not go_files:
                 continue
             blob = "\n".join((directory / name).read_text(encoding="utf-8", errors="replace") for name in go_files)
-            if "func Fuzz" not in blob:
+            names = FUZZ_FUNC.findall(blob)
+            if not names:
                 continue
-            rel = directory.relative_to(root).as_posix()
-            found.append("./" + rel)
+            package = "./" + directory.relative_to(root).as_posix()
+            for name in names:
+                found.append((package, name))
     return found
+
+
+def fuzz_commands(targets: list[tuple[str, str]]) -> list[list[str]]:
+    """One go test invocation per target, not one invocation for the package."""
+    return [["go", "test", f"-fuzz={name}", "-fuzztime=10s", package] for package, name in targets]
 
 
 def os_walk(start: Path):
@@ -39,14 +50,17 @@ def os_walk(start: Path):
 
 def main() -> int:
     root = Path(__file__).resolve().parents[2]
-    packages = packages_with_fuzz(root)
-    if not packages:
+    targets = fuzz_targets(root)
+    if not targets:
         print("fuzz-smoke: no Fuzz* targets in crypto/ or consensus/; nothing to run")
         return 0
-    command = ["go", "test", "-fuzz=Fuzz", "-fuzztime=10s", *packages]
-    print("fuzz-smoke:", " ".join(command))
-    completed = subprocess.run(command, cwd=root)
-    return completed.returncode
+    code = 0
+    for command in fuzz_commands(targets):
+        print("fuzz-smoke:", " ".join(command))
+        completed = subprocess.run(command, cwd=root)
+        if completed.returncode != 0:
+            code = completed.returncode
+    return code
 
 
 if __name__ == "__main__":

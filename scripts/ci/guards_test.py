@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import fuzz_smoke
 import locked_tests
 import outside_contributor
 import paths
@@ -45,9 +46,36 @@ class WorkflowSafetyTest(unittest.TestCase):
         text = "on:\n  pull_request:\njobs:\n  a:\n    steps:\n      - run: echo ${{ secrets.TOKEN }}\n"
         self.assertIn("uses secrets.* in a pull_request workflow", workflow_safety.problems(text))
 
+    def test_inline_pull_request_target(self):
+        self.assertIn("uses pull_request_target", workflow_safety.problems("on: pull_request_target\njobs: {}\n"))
+
+    def test_list_includes_pull_request_target(self):
+        text = "on: [push, pull_request_target]\njobs: {}\n"
+        self.assertIn("uses pull_request_target", workflow_safety.problems(text))
+
+    def test_list_pull_request_with_secrets(self):
+        text = "on: [pull_request]\njobs:\n  a:\n    steps:\n      - run: echo ${{ secrets.TOKEN }}\n"
+        self.assertIn("uses secrets.* in a pull_request workflow", workflow_safety.problems(text))
+
+    def test_string_pull_request_with_secrets(self):
+        text = "on: pull_request\njobs:\n  a:\n    run: echo ${{ secrets.DEPLOY }}\n"
+        self.assertIn("uses secrets.* in a pull_request workflow", workflow_safety.problems(text))
+
+    def test_workflow_run_mapping_and_inline(self):
+        self.assertIn("uses workflow_run", workflow_safety.problems("on:\n  workflow_run:\n    workflows: [ci]\n"))
+        self.assertIn("uses workflow_run", workflow_safety.problems("on: workflow_run\n"))
+
+    def test_push_only_secrets_are_not_a_pull_request_workflow(self):
+        text = "on: push\njobs:\n  a:\n    run: echo ${{ secrets.TOKEN }}\n"
+        self.assertEqual(workflow_safety.problems(text), [])
+
     def test_allows_pull_request_without_secrets(self):
         text = "on:\n  pull_request:\n    branches: [main]\njobs:\n  a:\n    steps:\n      - run: make test\n"
         self.assertEqual(workflow_safety.problems(text), [])
+
+    def test_checked_in_workflows_are_safe(self):
+        root = Path(__file__).resolve().parents[2]
+        self.assertEqual(workflow_safety.scan(root / ".github" / "workflows"), [])
 
 
 class LockedAndReviewTest(unittest.TestCase):
@@ -79,6 +107,57 @@ class LockedAndReviewTest(unittest.TestCase):
     def test_crypto_test_is_locked(self):
         self.assertTrue(paths.is_locked_test("crypto/sign/sign_test.go"))
         self.assertFalse(paths.is_locked_test("app/app_test.go"))
+
+    def test_rename_and_move_out_of_a_locked_path(self):
+        moved = [("renamed", "app/moved_test.go", "crypto/sign/sign_test.go")]
+        status, _ = locked_tests.decision(moved, "outsider", self.rules, set(), set(), True)
+        self.assertEqual(status, "fail")
+        vectors = [("renamed", "notes/readme.md", "testdata/pq-vectors/README.md")]
+        status, _ = locked_tests.decision(vectors, "outsider", self.rules, set(), set(), True)
+        self.assertEqual(status, "fail")
+        removed = [("removed", "tests/locked/keep_test.go", "")]
+        status, _ = locked_tests.decision(removed, "outsider", self.rules, {"locked-tests-ok"}, set(), True)
+        self.assertEqual(status, "fail")
+        status, _ = locked_tests.decision(moved, "kellyadamtan", self.rules, {"locked-tests-ok"}, set(), True)
+        self.assertEqual(status, "ok")
+        plain = [("renamed", "app/b_test.go", "app/a_test.go")]
+        status, _ = locked_tests.decision(plain, "outsider", self.rules, set(), set(), True)
+        self.assertEqual(status, "ok")
+
+    def test_api_rename_keeps_previous_filename(self):
+        entry = locked_tests.entry_from_api(
+            {
+                "status": "renamed",
+                "filename": "app/moved.go",
+                "previous_filename": "crypto/sign/testdata/vector.json",
+            }
+        )
+        self.assertEqual(entry[2], "crypto/sign/testdata/vector.json")
+        status, _ = locked_tests.decision([entry], "outsider", self.rules, set(), set(), True)
+        self.assertEqual(status, "fail")
+
+    def test_norm_strips_only_a_dot_slash_prefix(self):
+        self.assertEqual(paths.norm("./crypto/sign/sign_test.go"), "crypto/sign/sign_test.go")
+        self.assertEqual(paths.norm("././testdata/pq-vectors/a"), "testdata/pq-vectors/a")
+        self.assertEqual(paths.norm(".github/CODEOWNERS"), ".github/CODEOWNERS")
+        self.assertEqual(paths.norm("../crypto/a_test.go"), "../crypto/a_test.go")
+        self.assertTrue(paths.is_locked_test("./crypto/sign/sign_test.go"))
+        self.assertTrue(paths.is_locked_test("crypto/sign/testdata/vector.json"))
+        self.assertTrue(paths.is_locked_test("consensus/types/testdata/case.bin"))
+        self.assertFalse(paths.is_locked_test("app/testdata/foo.json"))
+        self.assertFalse(paths.is_locked_test(".github/workflows/ci.yml"))
+
+    def test_fuzz_commands_are_one_target_each(self):
+        commands = fuzz_smoke.fuzz_commands(
+            [("./crypto/sign", "FuzzParse"), ("./crypto/sign", "FuzzVerify")]
+        )
+        self.assertEqual(
+            commands,
+            [
+                ["go", "test", "-fuzz=FuzzParse", "-fuzztime=10s", "./crypto/sign"],
+                ["go", "test", "-fuzz=FuzzVerify", "-fuzztime=10s", "./crypto/sign"],
+            ],
+        )
 
     def test_outside_contributor_needs_a_test(self):
         files = [("modified", "app/app.go")]

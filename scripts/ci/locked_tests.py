@@ -54,8 +54,27 @@ def owners_for(path: str, rules: list[tuple[str, list[str]]]) -> list[str]:
     return matched
 
 
+def entry_from_api(item: dict) -> tuple[str, str, str]:
+    """Keep both names. A rename's previous_filename is the old path."""
+    return (
+        item.get("status", "modified"),
+        item.get("filename") or "",
+        item.get("previous_filename") or "",
+    )
+
+
+def names_in(item: tuple) -> list[str]:
+    """Current path and, when present, the path before a rename."""
+    names = []
+    if len(item) > 1 and item[1]:
+        names.append(item[1])
+    if len(item) > 2 and item[2]:
+        names.append(item[2])
+    return names
+
+
 def decision(
-    files: list[tuple[str, str]],
+    files: list[tuple],
     author: str,
     rules: list[tuple[str, list[str]]],
     labels: set[str],
@@ -64,7 +83,13 @@ def decision(
 ) -> tuple[str, str]:
     if not is_pr:
         return "skip", "locked-tests: not a pull request; the gate applies to pull requests"
-    locked = [path for status, path in files if status != "context" and is_locked_test(path)]
+    locked = []
+    for item in files:
+        if item and item[0] == "context":
+            continue
+        for name in names_in(item):
+            if is_locked_test(name):
+                locked.append(name)
     if not locked:
         return "ok", "locked-tests: no locked test files in this pull request"
     needed = set()
@@ -109,7 +134,7 @@ def pull_request_files(repo: str, number: str, token: str) -> list[tuple[str, st
         if not batch:
             break
         for item in batch:
-            files.append((item.get("status", "modified"), item["filename"]))
+            files.append(entry_from_api(item))
         if len(batch) < 100:
             break
         page += 1
