@@ -258,7 +258,7 @@ func initTestnetFiles(
 
 		appConfig := srvconfig.DefaultConfig()
 		appConfig.MinGasPrices = args.minGasPrices
-		appConfig.AppDBBackend = "pebbledb"
+		appConfig.AppDBBackend = "goleveldb"
 		appConfig.API.Enable = false
 		appConfig.API.Address = "tcp://127.0.0.1:1317"
 		appConfig.GRPC.Enable = true

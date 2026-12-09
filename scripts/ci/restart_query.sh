@@ -91,8 +91,22 @@ before="$(query_balance)"
 python3 -c 'import json,sys; body=json.loads(sys.argv[1]); assert any(c["denom"]=="uflumx" and int(c["amount"])>0 for c in body["balances"])' "$before"
 
 kill -TERM "$pid"
-wait "$pid" || true
+set +e
+wait "$pid"
+status=$?
+set -e
 pid=""
+echo "restart-query: SIGTERM exit status $status"
+if grep -q 'panic:' "$home/node.log"; then
+  echo "restart-query: log shows a panic" >&2
+  tail -40 "$home/node.log" >&2
+  exit 1
+fi
+if [[ "$status" -ne 0 ]]; then
+  echo "restart-query: shutdown status $status" >&2
+  tail -40 "$home/node.log" >&2
+  exit 1
+fi
 
 start_node
 second="$(wait_height "$((first + 1))")"

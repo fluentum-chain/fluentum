@@ -42,10 +42,8 @@ Ports on the four-validator network, all on `127.0.0.1`:
 
 The single node uses P2P `26656`, RPC `26657`, and gRPC `9090`.
 
-The application database is Pebble (`app-db-backend = "pebbledb"`). On this
-SDK line, goleveldb makes IAVL report that a committed version does not
-exist, so queries fail and a restarted node cannot load state. CometBFT's
-own block store stays on goleveldb.
+The application database and CometBFT's block store both use goleveldb
+(`app-db-backend = "goleveldb"`, `db_backend = "goleveldb"`).
 
 ## Keys
 
