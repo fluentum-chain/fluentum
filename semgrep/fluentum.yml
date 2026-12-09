@@ -1,0 +1,20 @@
+rules:
+  - id: fluentum-no-plugin-open
+    languages: [go]
+    severity: ERROR
+    message: The validator process must not load Go plugins.
+    pattern: plugin.Open(...)
+  - id: fluentum-no-insecure-skip-verify
+    languages: [go]
+    severity: ERROR
+    message: TLS verification must not be disabled.
+    pattern-regex: InsecureSkipVerify\s*:\s*true
+  - id: fluentum-no-math-rand-in-signing-paths
+    languages: [go]
+    severity: ERROR
+    message: math/rand is not a source of signing randomness.
+    paths:
+      include:
+        - crypto/**
+        - consensus/**
+    pattern-regex: '"math/rand'

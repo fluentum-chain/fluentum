@@ -54,8 +54,8 @@ a PNG, so it is not used as a logo here.
 - Four Google Cloud validators on `fluentum-testnet-1` produce blocks.
   How they were built and started is in `docs/gcp-validators.md`.
 
-Continuous integration runs the checks above on pull requests. See
-`docs/ci.md`.
+Continuous integration runs on a push to this branch and to `main`, and on
+a pull request into `main`. See `docs/ci.md` and `docs/CHECKS.md`.
 
 ## What does not work
 

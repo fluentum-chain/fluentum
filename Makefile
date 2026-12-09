@@ -18,7 +18,7 @@ LD_VERSION := -X $(VERSION_PKG).Name=fluentum \
 	-X $(VERSION_PKG).Version=$(VERSION) \
 	-X $(VERSION_PKG).Commit=$(COMMIT)
 
-.PHONY: build test lint vuln proto localnet release gcp-binary secrets licence tools install-hooks clean
+.PHONY: build test lint vet vuln proto localnet release gcp-binary secrets licence tools install-hooks clean guards signing-guard fuzz-smoke workflow-safety
 
 build:
 	mkdir -p $(BUILD_DIR)
@@ -26,6 +26,21 @@ build:
 
 test:
 	$(GO) test -race -count=1 ./...
+
+vet:
+	$(GO) vet ./...
+
+guards:
+	python3 -m unittest scripts/ci/guards_test.py
+
+signing-guard:
+	python3 scripts/ci/signing_guard.py
+
+fuzz-smoke:
+	python3 scripts/ci/fuzz_smoke.py
+
+workflow-safety:
+	python3 scripts/ci/workflow_safety.py
 
 # gitleaks v8.30.1 does not compile with Go 1.26.11. The official release
 # binary is pinned by SHA-256 instead. See docs/ci.md.

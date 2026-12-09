@@ -24,3 +24,5 @@ coverage.*
 *.key
 .idea/
 .vscode/
+__pycache__/
+*.pyc

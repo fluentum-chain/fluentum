@@ -1,0 +1,13 @@
+# One Python regular expression per line.
+# Applied to first-party non-test Go source, one line at a time.
+# Blank lines and lines starting with # are ignored.
+crypto/ed25519
+cometbft/crypto/ed25519
+cosmos-sdk/crypto/keys/ed25519
+cosmos-sdk/crypto/keys/secp256k1
+dcrec/secp256k1
+ed25519\.Sign\(
+ed25519\.SignDeterministic\(
+secp256k1\.Sign\(
+btcec\.PrivKey
+GenPrivKey\(
