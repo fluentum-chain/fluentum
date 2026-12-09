@@ -507,7 +507,7 @@ func (app *FluentumApp) setAnteHandler(txConfig client.TxConfig) {
 		panic(fmt.Errorf("ante handler: %w", err))
 	}
 	handler := func(ctx sdk.Context, tx sdk.Tx, simulate bool) (sdk.Context, error) {
-		return (hybridPubKeyDecorator{}).AnteHandle(ctx, tx, simulate, inner)
+		return (hybridPubKeyDecorator{ak: app.AccountKeeper}).AnteHandle(ctx, tx, simulate, inner)
 	}
 	app.anteHandler = handler
 	app.SetAnteHandler(handler)
@@ -551,6 +551,9 @@ func (app *FluentumApp) InitChainer(ctx sdk.Context, req *abci.RequestInitChain)
 	var genesisState GenesisState
 	if err := json.Unmarshal(req.AppStateBytes, &genesisState); err != nil {
 		return nil, fmt.Errorf("unmarshal genesis: %w", err)
+	}
+	if err := validateGenesisPubKeys(app.appCodec, genesisState); err != nil {
+		return nil, err
 	}
 	if err := app.UpgradeKeeper.SetModuleVersionMap(ctx, app.ModuleManager.GetVersionMap()); err != nil {
 		return nil, err

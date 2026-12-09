@@ -26,3 +26,17 @@ These were called out in review and are not implemented on this branch.
 6. The fuzz scan reads every `.go` file under `crypto/` and `consensus/`,
    including files that are not tests, and it does not apply build tags.
    It should read only `*_test.go` and respect build tags.
+
+7. `DefaultVerifier` can be replaced for the process, and the private-key
+   cache keeps every distinct encoded key it has expanded.
+
+8. The signing guard does not read `tools/`, `build/`, or `testdata/` at
+   any depth. The patched CometBFT and SDK trees are committed under
+   `build/forks/` and are outside that scan.
+
+9. `validator.pub_key_types` is set in the genesis runbook. Fluentum does
+   not add its own check of that list. The SDK message handlers still
+   apply the list they are given.
+
+10. Signature gas is the configured Ed25519 verify cost plus the
+    configured ML-DSA-65 verify cost. It is not a measured execution cost.

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
@@ -18,12 +19,23 @@ type hasPublicKeys interface {
 	GetPubKeys() ([]cryptotypes.PubKey, error)
 }
 
-// hybridPubKeyDecorator rejects a transaction whose signer public key is
-// not the hybrid scheme. A nil key is left for the signature decorator,
-// which allows simulation to estimate gas before a key is selected.
-type hybridPubKeyDecorator struct{}
+type hasSigners interface {
+	GetSigners() ([][]byte, error)
+}
 
-func (hybridPubKeyDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, next sdk.AnteHandler) (sdk.Context, error) {
+type accountPubKeys interface {
+	GetPubKey(ctx context.Context, addr sdk.AccAddress) (cryptotypes.PubKey, error)
+}
+
+// hybridPubKeyDecorator accepts only a hybrid signer key. A key attached to
+// the transaction is checked directly. When the transaction omits the key,
+// the account's stored key is checked instead. Simulation may still omit
+// the key so gas can be estimated before one is selected.
+type hybridPubKeyDecorator struct {
+	ak accountPubKeys
+}
+
+func (d hybridPubKeyDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, next sdk.AnteHandler) (sdk.Context, error) {
 	getter, ok := tx.(hasPublicKeys)
 	if !ok {
 		return ctx, fmt.Errorf("transaction does not carry public keys")
@@ -32,15 +44,48 @@ func (hybridPubKeyDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate boo
 	if err != nil {
 		return ctx, err
 	}
-	for _, key := range keys {
+	var signers [][]byte
+	for i, key := range keys {
 		if key == nil {
-			continue
+			if simulate {
+				continue
+			}
+			if signers == nil {
+				source, ok := tx.(hasSigners)
+				if !ok {
+					return ctx, fmt.Errorf("transaction does not carry signers")
+				}
+				signers, err = source.GetSigners()
+				if err != nil {
+					return ctx, err
+				}
+			}
+			if i >= len(signers) {
+				return ctx, fmt.Errorf("transaction signer %d has no hybrid public key", i)
+			}
+			key, err = d.ak.GetPubKey(ctx, signers[i])
+			if err != nil {
+				return ctx, err
+			}
 		}
-		if _, ok := key.(*hybridkeys.PubKey); !ok || key.Type() != hybrid.KeyType {
-			return ctx, fmt.Errorf("transaction public key type %q is not %s", key.Type(), hybrid.KeyType)
+		if err := requireHybridPubKey(key); err != nil {
+			return ctx, err
 		}
 	}
 	return next(ctx, tx, simulate)
+}
+
+func requireHybridPubKey(key cryptotypes.PubKey) error {
+	if key == nil {
+		return fmt.Errorf("signer has no hybrid public key")
+	}
+	if _, ok := key.(*hybridkeys.PubKey); !ok || key.Type() != hybrid.KeyType {
+		return fmt.Errorf("public key type %q is not %s", key.Type(), hybrid.KeyType)
+	}
+	if err := hybrid.ParsePublicKey(key.Bytes()); err != nil {
+		return err
+	}
+	return nil
 }
 
 func hybridSigGasConsumer(meter storetypes.GasMeter, sig signing.SignatureV2, params authtypes.Params) error {

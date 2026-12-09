@@ -10,6 +10,8 @@ import (
 	"github.com/cosmos/gogoproto/proto"
 	protov2 "google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
+
+	"github.com/fluentum-chain/fluentum/crypto/hybrid"
 )
 
 const (
@@ -91,9 +93,13 @@ func (m *PubKey) XXX_Merge(src proto.Message) {
 	if !ok {
 		return
 	}
-	if len(other.Key) > 0 {
-		m.Key = append([]byte(nil), other.Key...)
+	if len(other.Key) == 0 {
+		return
 	}
+	if err := hybrid.ParsePublicKey(other.Key); err != nil {
+		return
+	}
+	m.Key = append([]byte(nil), other.Key...)
 }
 
 func (m *PrivKey) Reset()                       { *m = PrivKey{} }
@@ -114,9 +120,13 @@ func (m *PrivKey) XXX_Merge(src proto.Message) {
 	if !ok {
 		return
 	}
-	if len(other.Key) > 0 {
-		m.Key = append([]byte(nil), other.Key...)
+	if len(other.Key) == 0 {
+		return
 	}
+	if err := hybrid.ParsePrivateKey(other.Key); err != nil {
+		return
+	}
+	m.Key = append([]byte(nil), other.Key...)
 }
 
 func (m *PubKey) Marshal() ([]byte, error)  { return marshalBytes(m.Key) }
@@ -140,7 +150,10 @@ func (m *PubKey) Unmarshal(b []byte) error {
 	if err != nil {
 		return err
 	}
-	m.Key = raw
+	if err := hybrid.ParsePublicKey(raw); err != nil {
+		return err
+	}
+	m.Key = append([]byte(nil), raw...)
 	return nil
 }
 
@@ -149,7 +162,10 @@ func (m *PrivKey) Unmarshal(b []byte) error {
 	if err != nil {
 		return err
 	}
-	m.Key = raw
+	if err := hybrid.ParsePrivateKey(raw); err != nil {
+		return err
+	}
+	m.Key = append([]byte(nil), raw...)
 	return nil
 }
 
@@ -166,7 +182,10 @@ func (m *PubKey) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &body); err != nil {
 		return err
 	}
-	m.Key = body.Key
+	if err := hybrid.ParsePublicKey(body.Key); err != nil {
+		return err
+	}
+	m.Key = append([]byte(nil), body.Key...)
 	return nil
 }
 
@@ -183,7 +202,10 @@ func (m *PrivKey) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &body); err != nil {
 		return err
 	}
-	m.Key = body.Key
+	if err := hybrid.ParsePrivateKey(body.Key); err != nil {
+		return err
+	}
+	m.Key = append([]byte(nil), body.Key...)
 	return nil
 }
 

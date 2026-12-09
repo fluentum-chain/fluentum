@@ -106,8 +106,8 @@ func (privKey *PrivKey) UnmarshalJSON(bz []byte) error {
 }
 
 func (pubKey PubKey) Address() crypto.Address {
-	if len(pubKey.Key) != hybrid.PublicKeySize {
-		panic(fmt.Sprintf("hybrid consensus public key length %d", len(pubKey.Key)))
+	if hybrid.ParsePublicKey(pubKey.Key) != nil {
+		return nil
 	}
 	return crypto.Address(tmhash.SumTruncated(pubKey.Key))
 }

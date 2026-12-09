@@ -43,6 +43,63 @@ func TestAnteRejectsClassicalPublicKeys(t *testing.T) {
 	}
 }
 
+type signerTx struct {
+	stubTx
+	signers [][]byte
+}
+
+func (s signerTx) GetSigners() ([][]byte, error) { return s.signers, nil }
+
+func TestAnteRejectsStoredClassicalKey(t *testing.T) {
+	application := newTestApp()
+	priv, err := hybridkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := sdk.AccAddress(priv.PubKey().Address())
+	state := fundedGenesis(t, application, addr, nil)
+	initAndCommit(t, application, state)
+	ctx := committedContext(application)
+	acc := application.AccountKeeper.GetAccount(ctx, addr)
+	if err := acc.SetPubKey(sdksecp.GenPrivKey().PubKey()); err != nil {
+		t.Fatal(err)
+	}
+	application.AccountKeeper.SetAccount(ctx, acc)
+	_, err = (hybridPubKeyDecorator{ak: application.AccountKeeper}).AnteHandle(ctx, signerTx{
+		stubTx:  stubTx{keys: []cryptotypes.PubKey{nil}},
+		signers: [][]byte{addr},
+	}, false, func(ctx sdk.Context, _ sdk.Tx, _ bool) (sdk.Context, error) {
+		t.Fatal("next was called")
+		return ctx, nil
+	})
+	if err == nil || !strings.Contains(err.Error(), hybrid.KeyType) {
+		t.Fatalf("stored classical key accepted: %v", err)
+	}
+}
+
+func TestAnteAllowsStoredHybridKey(t *testing.T) {
+	application := newTestApp()
+	priv, err := hybridkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := sdk.AccAddress(priv.PubKey().Address())
+	state := fundedGenesis(t, application, addr, priv.PubKey())
+	initAndCommit(t, application, state)
+	ctx := committedContext(application)
+	called := false
+	_, err = (hybridPubKeyDecorator{ak: application.AccountKeeper}).AnteHandle(ctx, signerTx{
+		stubTx:  stubTx{keys: []cryptotypes.PubKey{nil}},
+		signers: [][]byte{addr},
+	}, false, func(ctx sdk.Context, _ sdk.Tx, _ bool) (sdk.Context, error) {
+		called = true
+		return ctx, nil
+	})
+	if err != nil || !called {
+		t.Fatalf("stored hybrid key rejected: %v called=%v", err, called)
+	}
+}
+
 func TestDecoratorAllowsHybridPublicKey(t *testing.T) {
 	priv, err := hybridkeys.Generate()
 	if err != nil {

@@ -48,9 +48,13 @@ func toSDKProto(key cryptotypes.PubKey) (cmtprotocrypto.PublicKey, bool, error) 
 	if !ok {
 		return cmtprotocrypto.PublicKey{}, false, nil
 	}
+	raw := pub.Bytes()
+	if err := hybrid.ParsePublicKey(raw); err != nil {
+		return cmtprotocrypto.PublicKey{}, true, err
+	}
 	return cmtprotocrypto.PublicKey{
 		Sum: &cmtprotocrypto.PublicKey_HybridEd25519Mldsa65{
-			HybridEd25519Mldsa65: append([]byte(nil), pub.Bytes()...),
+			HybridEd25519Mldsa65: append([]byte(nil), raw...),
 		},
 	}, true, nil
 }

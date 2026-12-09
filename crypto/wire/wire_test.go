@@ -65,3 +65,24 @@ func TestConsensusKeyCrossesTheHooks(t *testing.T) {
 		t.Fatalf("stock algorithm was claimed ok=%v err=%v", ok, err)
 	}
 }
+
+func TestToSDKProtoRejectsBadPublicKeys(t *testing.T) {
+	priv, err := cometkey.Generate(bytes.Repeat([]byte{5}, hybrid.SeedSize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid := priv.PubKey().Bytes()
+	header := append([]byte(nil), valid...)
+	header[0] = 9
+	for name, raw := range map[string][]byte{
+		"bad-header": header,
+		"bad-length": valid[:len(valid)-1],
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := cryptocodec.ToCmtProtoPublicKey(&hybridkeys.PubKey{Key: raw})
+			if err == nil {
+				t.Fatal("public key accepted")
+			}
+		})
+	}
+}

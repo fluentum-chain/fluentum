@@ -68,6 +68,22 @@ func TestVoteAndProposal(t *testing.T) {
 	}
 }
 
+func TestAddressEmptyWhenKeyDoesNotParse(t *testing.T) {
+	priv, err := Generate(bytes.Repeat([]byte{4}, hybrid.SeedSize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := append([]byte(nil), priv.PubKey().Bytes()...)
+	raw[0] = 9
+	if len(PubKey{Key: raw}.Address()) != 0 {
+		t.Fatal("address")
+	}
+	short := PubKey{Key: raw[:8]}
+	if len(short.Address()) != 0 {
+		t.Fatal("short address")
+	}
+}
+
 func TestFileKeyRoundTrip(t *testing.T) {
 	priv, err := Generate(bytes.Repeat([]byte{4}, hybrid.SeedSize))
 	if err != nil {

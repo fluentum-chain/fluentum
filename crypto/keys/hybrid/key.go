@@ -121,8 +121,8 @@ func (privKey PrivKey) MarshalAminoJSON() ([]byte, error) { return privKey.Marsh
 func (privKey *PrivKey) UnmarshalAminoJSON(bz []byte) error { return privKey.UnmarshalAmino(bz) }
 
 func (pubKey *PubKey) Address() crypto.Address {
-	if pubKey == nil || len(pubKey.Key) != hybrid.PublicKeySize {
-		panic(fmt.Sprintf("hybrid public key length %d", keyLen(pubKey)))
+	if pubKey == nil || hybrid.ParsePublicKey(pubKey.Key) != nil {
+		return nil
 	}
 	return crypto.Address(tmhash.SumTruncated(pubKey.Key))
 }
@@ -171,10 +171,3 @@ func (pubKey *PubKey) UnmarshalAmino(bz []byte) error {
 func (pubKey PubKey) MarshalAminoJSON() ([]byte, error) { return pubKey.MarshalAmino() }
 
 func (pubKey *PubKey) UnmarshalAminoJSON(bz []byte) error { return pubKey.UnmarshalAmino(bz) }
-
-func keyLen(pubKey *PubKey) int {
-	if pubKey == nil {
-		return 0
-	}
-	return len(pubKey.Key)
-}

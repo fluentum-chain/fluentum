@@ -21,14 +21,18 @@ The gentx is a signed transaction. It is not a copy of the key files.
    not copy it to another machine, and do not pull `priv_validator_key.json`,
    `node_key.json`, or the keyring into the genesis working directory.
 3. Build `fluentumd` from the hybrid signing commit that the operators
-   agreed. The same commit is used on every VM.
+   agreed. The same commit is used on every VM. On each VM, rename the
+   binary that is running now to `fluentumd.previous` and leave it on
+   that VM. The new binary is installed beside it as `fluentumd`.
 
 ## New keys, on each VM
 
-4. On each validator VM, run `init` with `--chain-id fluentum-testnet-1`.
-   The consensus algorithm flag defaults to `hybrid_ed25519_ml_dsa_65`.
+4. On each validator VM, create a new directory for this chain and run
+   `init` with `--home` set to that directory and
+   `--chain-id fluentum-testnet-1`. Do not pass the old home. The
+   consensus algorithm flag defaults to `hybrid_ed25519_ml_dsa_65`.
    Do not pass a classical algorithm. The new consensus key is written
-   only in that VM's home.
+   only in the new home on that VM.
 5. On each validator VM, create the operator account with `keys add` and
    the hybrid key type. The keyring stays on that VM.
 6. Each validator sends only its account address to the person assembling
@@ -75,11 +79,12 @@ The gentx is a signed transaction. It is not a copy of the key files.
 ## Rollback
 
 If the new process does not pass the checks, stop it on every VM.
-Restore that VM's in-VM snapshot over the node home on the same VM.
-Do not import a key from another machine to "fix" a validator. Do not
-reuse the new hybrid keys on the old data, and do not reuse the old
-keys on the new genesis. The old snapshot and the new home are
-separate directories on the VM until the operator deletes one of them
+Restore that VM's in-VM snapshot over the old node home on the same VM.
+Start `fluentumd.previous` with that old home. Leave the new home
+unused. Do not import a key from another machine to repair a validator.
+Do not reuse the new hybrid keys on the old data, and do not reuse the
+old keys on the new genesis. The old snapshot, `fluentumd.previous`,
+and the new home stay on the VM until the operator deletes one of them
 on that VM.
 
 A failed gentx is discarded. The VM generates a new consensus key only

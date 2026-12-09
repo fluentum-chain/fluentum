@@ -64,8 +64,12 @@ this algorithm. `keys add` defaults to it.
 
 The ante handler rejects a transaction whose signer public key is any
 other concrete type, including secp256k1, Ed25519, and pure ML-DSA-65.
-A nil public key is left to the SDK signature decorator so simulation
-can still estimate gas.
+When the transaction omits the key, the account's stored key is checked
+the same way. A genesis account whose public key is present and is not
+this scheme is rejected. Simulation may still omit the key so gas can
+be estimated before one is selected. Proto, JSON, and amino decoding
+call `ParsePublicKey` or `ParsePrivateKey` before the key is stored.
+`Address` is empty when the encoding does not parse.
 
 ### Consensus keys
 
@@ -76,7 +80,10 @@ CometBFT stores consensus public keys in a closed protobuf oneof, and
 the SDK converts SDK keys to that oneof in a closed type switch.
 Those two functions cannot see a type that lives in this module, and
 this module cannot be imported by either of them. `scripts/prepare-hybrid-fork.py`
-copies CometBFT v0.40.0 and Cosmos SDK v0.55.1 into `build/` and adds:
+records how CometBFT v0.40.0 and Cosmos SDK v0.55.1 were copied and
+patched. The patched trees are committed under `build/forks/` and
+`go.mod` replaces the two modules with those directories. `make prepare`
+checks `build/forks/SHA256SUMS`. The patch adds:
 
 - oneof field `hybrid_ed25519_mldsa65 = 6` on `tendermint.crypto.PublicKey`,
   with the matching marshal and unmarshal code
@@ -86,9 +93,9 @@ copies CometBFT v0.40.0 and Cosmos SDK v0.55.1 into `build/` and adds:
 - the remote-signer read limit, so it follows the signature size instead
   of a value captured at process start
 
-`go.mod` replaces the two modules with those directories. The trees are
-not committed. Stock key types are unchanged. `crypto/wire` sets the
-hooks at process start.
+Stock key types are unchanged. `crypto/wire` sets the hooks at process
+start. A local replace is not a `go.sum` line. The committed trees and
+`build/forks/SHA256SUMS` are the pin.
 
 `init` defaults to this consensus algorithm and rejects any other.
 Genesis `validator.pub_key_types` is that single name. The vote
