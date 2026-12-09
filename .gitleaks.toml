@@ -1,6 +1,6 @@
-# build/ is gitignored. It holds the patched module copies and local
-# node homes. Those trees are not part of the commit. The default rules
-# still apply to every other path.
+# build/ holds the committed patched module trees under build/forks and
+# local node homes elsewhere in that directory. The default rules still
+# apply outside build/.
 [extend]
 useDefault = true
 

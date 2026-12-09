@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Copy CometBFT v0.40.0 and Cosmos SDK v0.55.1 and apply the hybrid key patch.
+"""Check the committed CometBFT and Cosmos SDK fork trees.
 
-The patched trees live under build/ and are not committed. go.mod replaces
-the two modules with those directories. The patch adds one consensus public
-key field and three hook variables. It does not change the stock key types.
+go.mod replaces those modules with build/forks/cometbft and
+build/forks/cosmos-sdk. make prepare checks build/forks/SHA256SUMS.
+
+FLUENTUM_REGENERATE_FORKS=1 copies v0.40.0 and v0.55.1 and applies the
+hybrid key patch again. That writes the trees. It does not rewrite the
+checksum file. The patch adds one consensus public key field and three
+hook variables. It does not change the stock key types.
 """
 
 from __future__ import annotations
@@ -457,24 +461,45 @@ var ExtraFromCmtProto func(pk cmtprotocrypto.PublicKey) (cryptotypes.PubKey, boo
 """
 
 
-def stamp_text() -> str:
-    script = Path(__file__).read_bytes()
-    return MARKER + " " + hashlib.sha256(script).hexdigest()
+def fork_root(root: Path) -> Path:
+    return root / "build" / "forks"
 
 
-def main() -> int:
-    root = repo_root()
+def manifest_lines(root: Path) -> list[str]:
+    lines = []
+    base = fork_root(root)
+    for label in ("cometbft", "cosmos-sdk"):
+        tree = base / label
+        for dirpath, dirnames, filenames in os.walk(tree):
+            dirnames[:] = sorted(name for name in dirnames if name != ".git")
+            for name in sorted(filenames):
+                if name == "SHA256SUMS":
+                    continue
+                path = Path(dirpath) / name
+                digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                rel = path.relative_to(base).as_posix()
+                lines.append(f"{digest}  {rel}")
+    return lines
+
+
+def verify(root: Path) -> None:
+    sums = fork_root(root) / "SHA256SUMS"
+    if not sums.is_file():
+        raise SystemExit("prepare-hybrid-fork: missing build/forks/SHA256SUMS")
+    want = [line for line in sums.read_text(encoding="utf-8").splitlines() if line.strip()]
+    got = manifest_lines(root)
+    if want != got:
+        raise SystemExit("prepare-hybrid-fork: fork tree hash mismatch")
+    print(f"prepare-hybrid-fork: {len(got)} files match SHA256SUMS")
+
+
+def regenerate(root: Path) -> None:
     build = root / "build"
     build.mkdir(exist_ok=True)
-    stamp_path = build / "hybrid-fork.stamp"
-    want = stamp_text()
-    comet_dst = build / "cometbft"
-    sdk_dst = build / "cosmos-sdk"
-    if stamp_path.is_file() and stamp_path.read_text(encoding="utf-8") == want:
-        if (comet_dst / "HYBRID_PATCH.txt").is_file() and (sdk_dst / "HYBRID_PATCH.txt").is_file():
-            print("prepare-hybrid-fork: already patched")
-            return 0
-
+    forks = fork_root(root)
+    forks.mkdir(parents=True, exist_ok=True)
+    comet_dst = forks / "cometbft"
+    sdk_dst = forks / "cosmos-sdk"
     cache = module_cache()
     for module, folder in ((COMET, "github.com/cometbft/cometbft@v0.40.0"), (SDK, "github.com/cosmos/cosmos-sdk@v0.55.1")):
         src = cache / folder
@@ -490,8 +515,15 @@ def main() -> int:
     copy_tree(cache / "github.com/cosmos/cosmos-sdk@v0.55.1", sdk_dst)
     patch_comet(comet_dst)
     patch_sdk(sdk_dst)
-    stamp_path.write_text(want, encoding="utf-8")
-    print("prepare-hybrid-fork: patched")
+    print("prepare-hybrid-fork: patched; review build/forks/SHA256SUMS before committing")
+
+
+def main() -> int:
+    root = repo_root()
+    if os.environ.get("FLUENTUM_REGENERATE_FORKS") == "1":
+        regenerate(root)
+        return 0
+    verify(root)
     return 0
 
 

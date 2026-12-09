@@ -55,8 +55,9 @@ stay on the VM. The plan does not copy them off the host.
 | `docs/fluentum-testnet-1-genesis.md` | Testnet restart plan |
 
 `go.mod` replaces `github.com/cometbft/cometbft` and
-`github.com/cosmos/cosmos-sdk` with `build/cometbft` and
-`build/cosmos-sdk`. Those trees are not committed.
+`github.com/cosmos/cosmos-sdk` with `build/forks/cometbft` and
+`build/forks/cosmos-sdk`. Those trees are committed. `make prepare`
+checks `build/forks/SHA256SUMS`. A local replace is not a `go.sum` line.
 
 ## Wired
 
@@ -164,7 +165,7 @@ GitHub Actions on the push of this branch is not in this file yet.
 
 ## Risks
 
-- `make prepare` has to run before a Go build. A checkout without that step does not compile, because `go.mod` points at `build/`.
+- `make prepare` checks the committed fork trees before a Go build.
 - The protobuf descriptor for the account key is built in process from a hand-written message description. It matches field 1 as bytes. A later field has to be added in both the marshal code and that description.
 - The CometBFT patch edits generated `keys.pb.go` in place. Regenerating that file with another plugin would drop field 6 unless the patch is reapplied.
 - ML-DSA signing uses the FIPS 204 zero randomness input so the vectors and the consensus signature are deterministic. This report does not measure whether that leaks through timing.

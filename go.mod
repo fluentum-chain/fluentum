@@ -30,7 +30,7 @@ require (
 	cosmossdk.io/collections v1.4.0 // indirect
 	cosmossdk.io/depinject v1.2.1 // indirect
 	cosmossdk.io/errors v1.1.0 // indirect
-	cosmossdk.io/math v1.5.3 // indirect
+	cosmossdk.io/math v1.5.3
 	cosmossdk.io/schema v1.1.0 // indirect
 	filippo.io/bigmod v0.1.1-0.20260103110540-f8a47775ebe5 // indirect
 	filippo.io/edwards25519 v1.2.0 // indirect
@@ -316,7 +316,7 @@ require (
 	google.golang.org/genproto/googleapis/api v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/grpc v1.84.0 // indirect
-	google.golang.org/protobuf v1.36.12 // indirect
+	google.golang.org/protobuf v1.36.12
 	gotest.tools/v3 v3.5.2 // indirect
 	lukechampine.com/blake3 v1.4.1 // indirect
 	nhooyr.io/websocket v1.8.17 // indirect
@@ -329,12 +329,13 @@ require (
 // Older nested modules are still on the proxy and would be selected instead.
 // Point them back at v0.55.1. Do not point them at CometBFT v1.x.
 //
-// build/cometbft and build/cosmos-sdk are produced by
-// scripts/prepare-hybrid-fork.py. They are the v0.40.0 and v0.55.1
-// sources plus the hybrid public-key field and the three hook variables.
+// build/forks/cometbft and build/forks/cosmos-sdk are the committed
+// v0.40.0 and v0.55.1 sources plus the hybrid public-key field and the
+// three hook variables. scripts/prepare-hybrid-fork.py checks
+// build/forks/SHA256SUMS. A local replace is not recorded in go.sum.
 replace (
-	github.com/cometbft/cometbft => ./build/cometbft
-	github.com/cosmos/cosmos-sdk => ./build/cosmos-sdk
+	github.com/cometbft/cometbft => ./build/forks/cometbft
+	github.com/cosmos/cosmos-sdk => ./build/forks/cosmos-sdk
 
 	github.com/cosmos/cosmos-sdk/x/auth => github.com/cosmos/cosmos-sdk v0.55.1
 	github.com/cosmos/cosmos-sdk/x/authz => github.com/cosmos/cosmos-sdk v0.55.1
