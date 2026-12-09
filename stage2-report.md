@@ -1,7 +1,8 @@
 # Hybrid signing report
 
 Branch: `stage2/hybrid-signing`
-Head: `72a4e7b15d1e6537b3401cde808360e7ebd0d5ec`
+Report commit: `47346fa27cb87ae78e23c37274a902f11ca4054d`
+Parent of that commit: `72a4e7b15d1e6537b3401cde808360e7ebd0d5ec`
 Base: `restart/phase0` at `850641159dfc0b0eb47ba9227fccd1acac29ccd0`
 `main` was not changed. No pull request.
 
@@ -16,6 +17,7 @@ is merged. The merge commit has two parents. It was not a rebase.
 | `0ea83e252ef033ed778d1eb6f7f7267f712661ea` | Wire hybrid keys into account and consensus signing. |
 | `9b1709f0aeb19d46e18a7de330d03f10eb630f4b` | Enforce the signing guard and record the hybrid design. |
 | `72a4e7b15d1e6537b3401cde808360e7ebd0d5ec` | Merge origin/stage2/ci-guardrails into stage2/hybrid-signing. |
+| `47346fa27cb87ae78e23c37274a902f11ca4054d` | Record the hybrid signing measurements and the localnet run. |
 
 The merge also brings the guardrail commits `623883aa2`, `66899ff70`,
 `3a109b7dc`, and `aa61b256a`.
