@@ -5,7 +5,8 @@ It does not mean a chain is producing blocks.
 
 ## Build, types, and tests
 
-- `Build` compiles `fluentumd`.
+- `Build` compiles `fluentumd`, then starts one node, queries a balance,
+  stops the node, starts it again, and checks the balance still matches.
 - `Vet` runs `go vet` on every package.
 - `Lint` runs golangci-lint v2.15.0, including gosec.
 - `Test` runs `go test -race`.

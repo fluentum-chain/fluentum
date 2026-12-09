@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/cosmos/cosmos-sdk/types/module"
 	authcmd "github.com/cosmos/cosmos-sdk/x/auth/client/cli"
 	genutilcli "github.com/cosmos/cosmos-sdk/x/genutil/client/cli"
+	genutiltypes "github.com/cosmos/cosmos-sdk/x/genutil/types"
 )
 
 func initRootCmd(rootCmd *cobra.Command, txConfig client.TxConfig, basicManager module.BasicManager) {
@@ -83,7 +85,37 @@ func setHybridKeyTypeDefault(cmd *cobra.Command) {
 }
 
 func genesisCommand(txConfig client.TxConfig, basicManager module.BasicManager) *cobra.Command {
-	return genutilcli.Commands(txConfig, basicManager, app.DefaultNodeHome)
+	cmd := genutilcli.Commands(txConfig, basicManager, app.DefaultNodeHome)
+	validate, _, err := cmd.Find([]string{"validate"})
+	if err != nil || validate == nil || validate.RunE == nil {
+		panic("genesis validate command is missing")
+	}
+	inner := validate.RunE
+	validate.RunE = func(cmd *cobra.Command, args []string) error {
+		if err := inner(cmd, args); err != nil {
+			return err
+		}
+		return validateGenesisAccounts(cmd, args)
+	}
+	return cmd
+}
+
+func validateGenesisAccounts(cmd *cobra.Command, args []string) error {
+	serverCtx := server.GetServerContextFromCmd(cmd)
+	clientCtx := client.GetClientContextFromCmd(cmd)
+	genesis := serverCtx.Config.GenesisFile()
+	if len(args) == 1 {
+		genesis = args[0]
+	}
+	appGenesis, err := genutiltypes.AppGenesisFromFile(genesis)
+	if err != nil {
+		return err
+	}
+	var genState map[string]json.RawMessage
+	if err := json.Unmarshal(appGenesis.AppState, &genState); err != nil {
+		return err
+	}
+	return app.ValidateGenesisAccounts(clientCtx.Codec, genState)
 }
 
 func queryCommand() *cobra.Command {

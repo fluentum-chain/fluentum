@@ -142,6 +142,30 @@ func initAndCommit(t *testing.T, application *FluentumApp, appState []byte) {
 	}
 }
 
+func TestValidateGenesisRejectsClassicalAccount(t *testing.T) {
+	application := newTestApp()
+	priv, err := hybridkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := sdk.AccAddress(priv.PubKey().Address())
+	var state map[string]json.RawMessage
+	if err := json.Unmarshal(fundedGenesis(t, application, addr, sdksecp.GenPrivKey().PubKey()), &state); err != nil {
+		t.Fatal(err)
+	}
+	err = ValidateGenesisAccounts(application.AppCodec(), state)
+	if err == nil || !strings.Contains(err.Error(), hybrid.KeyType) {
+		t.Fatalf("classical genesis account accepted: %v", err)
+	}
+	var hybridState map[string]json.RawMessage
+	if err := json.Unmarshal(fundedGenesis(t, application, addr, priv.PubKey()), &hybridState); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateGenesisAccounts(application.AppCodec(), hybridState); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestGenesisRejectsClassicalAccount(t *testing.T) {
 	application := newTestApp()
 	priv, err := hybridkeys.Generate()

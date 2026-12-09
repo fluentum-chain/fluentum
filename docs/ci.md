@@ -8,7 +8,7 @@ What each job means is in `docs/CHECKS.md`.
 
 | Job name | Command | Pass condition |
 | --- | --- | --- |
-| Build | `make build`, then `fluentumd version` | The binary is produced |
+| Build | `make build`, then `fluentumd version`, then `scripts/ci/restart_query.sh` | The binary is produced, a balance query succeeds, and the same query succeeds after the node is stopped and started again |
 | Vet | `make vet` | `go vet ./...` passes |
 | Test | `make test` | `go test -race -count=1 ./...` passes |
 | Lint | `make lint` | `golangci-lint` v2.15.0, with `gosec`, reports nothing |

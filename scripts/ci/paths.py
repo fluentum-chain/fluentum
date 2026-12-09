@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 LOCKED_TEST_DIRS = ("tests/locked/", "testdata/pq-vectors/")
+LOCKED_PATHS = ("build/forks/", "scripts/prepare-hybrid-fork.py")
 CRYPTO_PREFIXES = ("consensus/", "crypto/", "testdata/pq-vectors/")
 KEY_MARKERS = ("signing", "privkey", "pubkey", "private_key", "consensus_key")
 
@@ -18,6 +19,14 @@ def norm(path: str) -> str:
     while rel.startswith("./"):
         rel = rel[2:]
     return rel
+
+
+def is_locked_path(path: str) -> bool:
+    """Locked tests plus the committed fork trees and the script that checks them."""
+    rel = norm(path)
+    if is_locked_test(rel):
+        return True
+    return any(rel == item.rstrip("/") or rel.startswith(item) for item in LOCKED_PATHS)
 
 
 def is_locked_test(path: str) -> bool:

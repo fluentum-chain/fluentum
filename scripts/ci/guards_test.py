@@ -220,6 +220,9 @@ class LockedAndReviewTest(unittest.TestCase):
         self.assertTrue(paths.is_locked_test("consensus/types/testdata/case.bin"))
         self.assertFalse(paths.is_locked_test("app/testdata/foo.json"))
         self.assertFalse(paths.is_locked_test(".github/workflows/ci.yml"))
+        self.assertTrue(paths.is_locked_path("build/forks/cometbft/go.mod"))
+        self.assertTrue(paths.is_locked_path("scripts/prepare-hybrid-fork.py"))
+        self.assertFalse(paths.is_locked_path("scripts/localnet.sh"))
 
     def test_fuzz_targets_accept_string_dirpaths(self):
         real = fuzz_smoke.os_walk

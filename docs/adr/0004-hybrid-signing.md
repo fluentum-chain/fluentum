@@ -66,8 +66,8 @@ The ante handler rejects a transaction whose signer public key is any
 other concrete type, including secp256k1, Ed25519, and pure ML-DSA-65.
 When the transaction omits the key, the account's stored key is checked
 the same way. A genesis account whose public key is present and is not
-this scheme is rejected. Simulation may still omit the key so gas can
-be estimated before one is selected. Proto, JSON, and amino decoding
+this scheme is rejected. Simulation skips the stored-key check so gas
+can be estimated before a key is selected. A real transaction does not. Proto, JSON, and amino decoding
 call `ParsePublicKey` or `ParsePrivateKey` before the key is stored.
 `Address` is empty when the encoding does not parse.
 

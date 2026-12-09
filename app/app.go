@@ -552,7 +552,7 @@ func (app *FluentumApp) InitChainer(ctx sdk.Context, req *abci.RequestInitChain)
 	if err := json.Unmarshal(req.AppStateBytes, &genesisState); err != nil {
 		return nil, fmt.Errorf("unmarshal genesis: %w", err)
 	}
-	if err := validateGenesisPubKeys(app.appCodec, genesisState); err != nil {
+	if err := ValidateGenesisAccounts(app.appCodec, genesisState); err != nil {
 		return nil, err
 	}
 	if err := app.UpgradeKeeper.SetModuleVersionMap(ctx, app.ModuleManager.GetVersionMap()); err != nil {

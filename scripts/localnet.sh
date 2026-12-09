@@ -208,3 +208,39 @@ summary = {
 (base / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 print("localnet:", json.dumps(summary))
 PY
+
+addr="${addresses[0]}"
+balance_of() {
+  "$bin" query bank balances "$addr" --home "$(home_of 0)" --node tcp://127.0.0.1:26657 -o json
+}
+echo "localnet: querying node 0"
+before="$(balance_of)"
+echo "localnet: stopping node 0"
+kill -TERM "${pids[0]}"
+wait "${pids[0]}" || true
+echo "localnet: starting node 0 again"
+"$bin" start --home "$(home_of 0)" >>"$base/node0.log" 2>&1 &
+pids[0]=$!
+python3 - <<'PY'
+import json, time, urllib.request
+url = "http://127.0.0.1:26657/status"
+deadline = time.time() + 90
+while time.time() < deadline:
+    try:
+        with urllib.request.urlopen(url, timeout=2) as resp:
+            height = int(json.load(resp)["result"]["sync_info"]["latest_block_height"])
+        if height >= 4:
+            print(f"localnet: node 0 height {height} after restart")
+            break
+    except Exception:
+        pass
+    time.sleep(1)
+else:
+    raise SystemExit("localnet: node 0 height stayed below 4 after restart")
+PY
+after="$(balance_of)"
+if [[ "$before" != "$after" ]]; then
+  echo "localnet: balance changed after restart" >&2
+  exit 1
+fi
+echo "localnet: balance unchanged after restart"

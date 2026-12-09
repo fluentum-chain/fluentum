@@ -100,6 +100,18 @@ func TestAnteAllowsStoredHybridKey(t *testing.T) {
 	}
 }
 
+func TestSimulationSkipsStoredKeyCheck(t *testing.T) {
+	called := false
+	_, err := (hybridPubKeyDecorator{}).AnteHandle(sdk.Context{}, stubTx{keys: []cryptotypes.PubKey{nil}}, true,
+		func(ctx sdk.Context, _ sdk.Tx, _ bool) (sdk.Context, error) {
+			called = true
+			return ctx, nil
+		})
+	if err != nil || !called {
+		t.Fatalf("simulation rejected a missing key: %v called=%v", err, called)
+	}
+}
+
 func TestDecoratorAllowsHybridPublicKey(t *testing.T) {
 	priv, err := hybridkeys.Generate()
 	if err != nil {

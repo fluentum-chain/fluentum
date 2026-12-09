@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 
 	"github.com/cosmos/cosmos-sdk/codec"
@@ -8,10 +9,11 @@ import (
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 )
 
-// validateGenesisPubKeys rejects an auth genesis account whose public key
+// ValidateGenesisAccounts rejects an auth genesis account whose public key
 // is present and is not the hybrid scheme. An account with no key yet is
 // left for the first transaction, which must carry a hybrid key.
-func validateGenesisPubKeys(cdc codec.Codec, state GenesisState) error {
+// InitChain and genesis validation both call this.
+func ValidateGenesisAccounts(cdc codec.Codec, state map[string]json.RawMessage) error {
 	raw, ok := state[authtypes.ModuleName]
 	if !ok {
 		return fmt.Errorf("genesis has no auth state")

@@ -29,8 +29,10 @@ type accountPubKeys interface {
 
 // hybridPubKeyDecorator accepts only a hybrid signer key. A key attached to
 // the transaction is checked directly. When the transaction omits the key,
-// the account's stored key is checked instead. Simulation may still omit
-// the key so gas can be estimated before one is selected.
+// the account's stored key is checked instead.
+//
+// Simulation skips that stored-key check. Gas estimation runs before a key
+// is selected, so a missing key is left for the inner ante handler.
 type hybridPubKeyDecorator struct {
 	ak accountPubKeys
 }

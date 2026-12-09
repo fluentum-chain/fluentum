@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from paths import is_locked_test, norm
+from paths import is_locked_path, norm
 
 TRUSTED_OWNERS = frozenset({"fluentum-chain"})
 # Commits created in the GitHub web UI are committed by this account.
@@ -131,7 +131,7 @@ def decision(
         if item and item[0] == "context":
             continue
         for name in names_in(item):
-            if is_locked_test(norm(name)):
+            if is_locked_path(norm(name)):
                 locked.append(norm(name))
     if not locked:
         return "ok", "locked-tests: no locked test files in this pull request"
