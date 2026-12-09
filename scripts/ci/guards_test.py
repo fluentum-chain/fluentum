@@ -81,6 +81,35 @@ class WorkflowSafetyTest(unittest.TestCase):
         text = "on: pull_request\njobs:\n  secrets:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make secrets\n"
         self.assertEqual(workflow_safety.problems(text), [])
 
+    def test_secrets_token_inside_expression(self):
+        forms = [
+            "on: pull_request\njobs:\n  a:\n    run: echo ${{ join(secrets.*, ',') }}\n",
+            "on: pull_request\njobs:\n  a:\n    run: echo ${{ format('{0}', secrets.X) }}\n",
+            "on: pull_request\njobs:\n  a:\n    run: echo ${{ !secrets }}\n",
+        ]
+        for text in forms:
+            with self.subTest(text=text):
+                self.assertIn(
+                    "uses the secrets context in an untrusted workflow",
+                    workflow_safety.problems(text),
+                )
+        property_name = (
+            "on: pull_request\njobs:\n  a:\n    run: echo ${{ steps.secrets.outputs.value }}\n"
+        )
+        self.assertEqual(workflow_safety.problems(property_name), [])
+
+    def test_job_secrets_inherit_on_untrusted_event(self):
+        inherit = "on: pull_request\njobs:\n  a:\n    secrets: inherit\n    runs-on: ubuntu-latest\n"
+        self.assertIn("passes job secrets in an untrusted workflow", workflow_safety.problems(inherit))
+        mapped = (
+            "on:\n  pull_request_review:\njobs:\n  a:\n    secrets:\n      TOKEN: ${{ secrets.TOKEN }}\n"
+        )
+        problems = workflow_safety.problems(mapped)
+        self.assertIn("passes job secrets in an untrusted workflow", problems)
+        self.assertIn("uses the secrets context in an untrusted workflow", problems)
+        push = "on: push\njobs:\n  a:\n    secrets: inherit\n"
+        self.assertEqual(workflow_safety.problems(push), [])
+
     def test_workflow_run_mapping_and_inline(self):
         self.assertIn("uses workflow_run", workflow_safety.problems("on:\n  workflow_run:\n    workflows: [ci]\n"))
         self.assertIn("uses workflow_run", workflow_safety.problems("on: workflow_run\n"))
@@ -102,6 +131,18 @@ def _review(login: str, state: str, commit_id: str) -> dict:
     return {"user": {"login": login}, "state": state, "commit_id": commit_id}
 
 
+def _verified_owner(**overrides):
+    """Identity of a GitHub-verified fluentum-chain commit."""
+    fields = {
+        "pusher": "fluentum-chain",
+        "commit_author": "fluentum-chain",
+        "commit_committer": "fluentum-chain",
+        "commit_verified": True,
+    }
+    fields.update(overrides)
+    return fields
+
+
 class LockedAndReviewTest(unittest.TestCase):
     def test_push_is_not_a_pull_request(self):
         status, _ = locked_tests.decision([], "someone", False)
@@ -111,7 +152,7 @@ class LockedAndReviewTest(unittest.TestCase):
         files = [("modified", "testdata/pq-vectors/README.md")]
         head = "abc123"
         old = "def456"
-        status, _ = locked_tests.decision(files, "kellyadamtan", True)
+        status, _ = locked_tests.decision(files, "kellyadamtan", True, pusher="kellyadamtan")
         self.assertEqual(status, "fail")
         status, _ = locked_tests.decision(
             files,
@@ -119,6 +160,7 @@ class LockedAndReviewTest(unittest.TestCase):
             True,
             head_sha=head,
             reviews=[_review("fluentum-chain", "APPROVED", old)],
+            pusher="kellyadamtan",
         )
         self.assertEqual(status, "fail")
         status, message = locked_tests.decision(
@@ -127,13 +169,11 @@ class LockedAndReviewTest(unittest.TestCase):
             True,
             head_sha=head,
             reviews=[_review("fluentum-chain", "APPROVED", head)],
+            pusher="kellyadamtan",
         )
         self.assertEqual(status, "ok")
         self.assertIn(head, message)
-        status, message = locked_tests.decision(files, "fluentum-chain", True, head_sha=head)
-        self.assertEqual(status, "ok")
-        self.assertIn("second approval is not required", message)
-        status, message = locked_tests.decision(files, "kellyadamtan", True, reviews_readable=False)
+        status, message = locked_tests.decision(files, "kellyadamtan", True, reviews_readable=False, pusher="kellyadamtan")
         self.assertEqual(status, "fail")
         self.assertIn("could not be read", message)
         status, _ = locked_tests.decision(
@@ -142,6 +182,7 @@ class LockedAndReviewTest(unittest.TestCase):
             True,
             head_sha=head,
             reviews=[_review("kellyadamtan", "APPROVED", head)],
+            pusher="kellyadamtan",
         )
         self.assertEqual(status, "fail")
 
@@ -165,16 +206,207 @@ class LockedAndReviewTest(unittest.TestCase):
             files,
             "fluentum-chain",
             True,
-            commit_author="fluentum-chain",
-            commit_committer="web-flow",
+            **_verified_owner(commit_committer="web-flow"),
         )
         self.assertEqual(status, "ok")
         status, _ = locked_tests.decision(
-            files, "fluentum-chain", True, identity_readable=False
+            files, "fluentum-chain", True, identity_readable=False, pusher="fluentum-chain"
         )
         self.assertEqual(status, "fail")
-        status, _ = locked_tests.decision(files, "fluentum-chain", True, reviews_readable=False)
+        status, _ = locked_tests.decision(
+            files, "fluentum-chain", True, reviews_readable=False, pusher="fluentum-chain"
+        )
         self.assertEqual(status, "fail")
+
+    def test_forged_owner_on_opened_and_reopened(self):
+        files = [("modified", "testdata/pq-vectors/README.md")]
+        for action in ("opened", "reopened", "synchronize", "ready_for_review"):
+            payload = {
+                "action": action,
+                "sender": {"login": "kellyadamtan"},
+                "pull_request": {"user": {"login": "fluentum-chain"}, "head": {"sha": "abc123"}},
+            }
+            author, sender = locked_tests.actor_from_event(payload)
+            status, _ = locked_tests.decision(
+                files,
+                author,
+                True,
+                head_sha="abc123",
+                pusher=sender,
+                commit_author="fluentum-chain",
+                commit_committer="fluentum-chain",
+                commit_verified=True,
+            )
+            self.assertEqual(status, "fail", action)
+
+    def test_unverified_owner_commit_needs_head_approval(self):
+        files = [("modified", "crypto/sign/sign_test.go")]
+        head = "abc123"
+        unsigned = {
+            "author": {"login": "fluentum-chain"},
+            "committer": {"login": "fluentum-chain"},
+            "commit": {"verification": {"verified": False, "reason": "unsigned"}},
+        }
+        author, committer, verified = locked_tests.identity_from_commit(unsigned)
+        self.assertFalse(verified)
+        status, _ = locked_tests.decision(
+            files,
+            "fluentum-chain",
+            True,
+            head_sha=head,
+            pusher="fluentum-chain",
+            commit_author=author,
+            commit_committer=committer,
+            commit_verified=verified,
+        )
+        self.assertEqual(status, "fail")
+        status, _ = locked_tests.decision(
+            files,
+            "fluentum-chain",
+            True,
+            head_sha=head,
+            pusher="fluentum-chain",
+            commit_author=author,
+            commit_committer=committer,
+            commit_verified=verified,
+            reviews=[_review("fluentum-chain", "APPROVED", head)],
+        )
+        self.assertEqual(status, "ok")
+
+    def test_verified_owner_commit_passes(self):
+        files = [("modified", "crypto/sign/sign_test.go")]
+        signed = {
+            "author": {"login": "fluentum-chain"},
+            "committer": {"login": "web-flow"},
+            "commit": {"verification": {"verified": True, "reason": "valid"}},
+        }
+        author, committer, verified = locked_tests.identity_from_commit(signed)
+        self.assertTrue(verified)
+        status, message = locked_tests.decision(
+            files,
+            "fluentum-chain",
+            True,
+            head_sha="abc123",
+            pusher="fluentum-chain",
+            commit_author=author,
+            commit_committer=committer,
+            commit_verified=verified,
+        )
+        self.assertEqual(status, "ok")
+        self.assertIn("second approval is not required", message)
+        missing = locked_tests.identity_from_commit({"author": {"login": "fluentum-chain"}})
+        self.assertFalse(missing[2])
+
+    def test_empty_author_or_sender_fails(self):
+        files = [("modified", "tests/locked/keep_test.go")]
+        head = "abc123"
+        approved = [_review("fluentum-chain", "APPROVED", head)]
+        status, message = locked_tests.decision(
+            files, "", True, head_sha=head, pusher="fluentum-chain", reviews=approved, **{
+                "commit_author": "fluentum-chain",
+                "commit_verified": True,
+            }
+        )
+        self.assertEqual(status, "fail")
+        self.assertIn("author or sender is empty", message)
+        status, _ = locked_tests.decision(
+            files,
+            "fluentum-chain",
+            True,
+            head_sha=head,
+            pusher="",
+            reviews=approved,
+            commit_verified=True,
+            commit_author="fluentum-chain",
+        )
+        self.assertEqual(status, "fail")
+
+    def test_dismissed_or_changes_requested_overrides_approval(self):
+        files = [("modified", "crypto/sign/sign_test.go")]
+        head = "abc123"
+        for later in ("DISMISSED", "CHANGES_REQUESTED"):
+            reviews = [
+                _review("fluentum-chain", "APPROVED", head),
+                _review("fluentum-chain", later, head),
+            ]
+            status, _ = locked_tests.decision(
+                files, "kellyadamtan", True, head_sha=head, reviews=reviews, pusher="kellyadamtan"
+            )
+            self.assertEqual(status, "fail", later)
+
+    def test_commented_review_is_not_decisive(self):
+        files = [("modified", "crypto/sign/sign_test.go")]
+        head = "abc123"
+        only_comment = [_review("fluentum-chain", "COMMENTED", head)]
+        status, _ = locked_tests.decision(
+            files, "kellyadamtan", True, head_sha=head, reviews=only_comment, pusher="kellyadamtan"
+        )
+        self.assertEqual(status, "fail")
+        comment_after_approval = [
+            _review("fluentum-chain", "APPROVED", head),
+            _review("fluentum-chain", "COMMENTED", "later"),
+        ]
+        status, _ = locked_tests.decision(
+            files,
+            "kellyadamtan",
+            True,
+            head_sha=head,
+            reviews=comment_after_approval,
+            pusher="kellyadamtan",
+        )
+        self.assertEqual(status, "ok")
+
+    def test_review_pagination_reads_every_page(self):
+        head = "abc123"
+        page_one = [{"user": {"login": "someone"}, "state": "COMMENTED", "commit_id": "old"}] * 100
+        page_two = [_review("fluentum-chain", "APPROVED", head)]
+
+        def fetch_page(page):
+            if page == 1:
+                return page_one
+            if page == 2:
+                return page_two
+            return []
+
+        readable, reviews = locked_tests.gather_reviews(fetch_page)
+        self.assertTrue(readable)
+        self.assertEqual(len(reviews), 101)
+        status, _ = locked_tests.decision(
+            [("modified", "crypto/sign/sign_test.go")],
+            "kellyadamtan",
+            True,
+            head_sha=head,
+            reviews=reviews,
+            pusher="kellyadamtan",
+        )
+        self.assertEqual(status, "ok")
+
+        def always_full(page):
+            return page_one
+
+        readable, _ = locked_tests.gather_reviews(always_full, max_pages=2)
+        self.assertFalse(readable)
+
+    def test_login_case_is_ignored(self):
+        files = [("modified", "crypto/sign/sign_test.go")]
+        head = "abc123"
+        status, _ = locked_tests.decision(
+            files,
+            "Fluentum-Chain",
+            True,
+            head_sha=head,
+            **_verified_owner(pusher="FLUENTUM-CHAIN", commit_author="Fluentum-Chain"),
+        )
+        self.assertEqual(status, "ok")
+        status, _ = locked_tests.decision(
+            files,
+            "kellyadamtan",
+            True,
+            head_sha=head,
+            pusher="KellyAdamTan",
+            reviews=[_review("Fluentum-Chain", "APPROVED", head)],
+        )
+        self.assertEqual(status, "ok")
 
     def test_crypto_test_is_locked(self):
         self.assertTrue(paths.is_locked_test("crypto/sign/sign_test.go"))
@@ -192,7 +424,7 @@ class LockedAndReviewTest(unittest.TestCase):
         self.assertEqual(status, "fail")
         status, _ = locked_tests.decision(moved, "kellyadamtan", True)
         self.assertEqual(status, "fail")
-        status, _ = locked_tests.decision(moved, "fluentum-chain", True)
+        status, _ = locked_tests.decision(moved, "fluentum-chain", True, **_verified_owner())
         self.assertEqual(status, "ok")
         plain = [("renamed", "app/b_test.go", "app/a_test.go")]
         status, _ = locked_tests.decision(plain, "outsider", True)

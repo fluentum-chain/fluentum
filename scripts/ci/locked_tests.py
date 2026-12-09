@@ -2,14 +2,17 @@
 """Fail a pull request that edits locked tests without the repository owner.
 
 The trusted owner is fluentum-chain. A locked-path edit, rename, move, or
-deletion passes when fluentum-chain authored the pull request and the head
-commit, and pushed it when this event is a push. GitHub's web-flow committer
-is accepted for commits made in the web UI. Anyone else, including
-kellyadamtan, needs an APPROVED review from fluentum-chain whose commit id is
-the current head SHA. An approval of an older commit does not count. The
-locked-tests-ok label is not a bypass. If the review list cannot be read, the
-job fails. The GitHub API is read with the job token. This script does not
-write to the repository.
+deletion passes without a second approval only when fluentum-chain is the
+pull-request author, the event sender, and the head commit author, the head
+commit is GitHub-verified, and the committer is fluentum-chain or GitHub's
+web-flow account. The sender is checked on opened, reopened, synchronize,
+and ready_for_review. Anyone else, including kellyadamtan, and any owner
+commit that is not verified, needs an APPROVED review from fluentum-chain
+whose commit id is the current head SHA. An approval of an older commit does
+not count, and a later DISMISSED or CHANGES_REQUESTED review replaces it.
+An empty author or sender fails closed. The locked-tests-ok label is not a
+bypass. If the review list cannot be read, the job fails. The GitHub API is
+read with the job token. This script does not write to the repository.
 """
 
 from __future__ import annotations
@@ -60,20 +63,20 @@ def change_is_trusted(
     commit_committer: str,
     identity_readable: bool,
 ) -> bool:
-    """True when every identified actor is fluentum-chain.
+    """True when author, sender, commit author, and committer are the owner.
 
-    Empty fields are ignored so a unit test can pass only the author. A
-    missing identity lookup is not trusted. The GitHub web-flow committer is
-    not treated as another person.
+    The GitHub web-flow committer is not treated as another person. A missing
+    identity lookup is not trusted. Empty fields are not trusted.
     """
     if not identity_readable:
         return False
-    people = [_lower(author), _lower(pusher), _lower(commit_author)]
-    present = [name for name in people if name]
-    if not present or any(name not in TRUSTED_OWNERS for name in present):
+    people = [_lower(author), _lower(pusher), _lower(commit_author), _lower(commit_committer)]
+    if not all(people):
         return False
-    committer = _lower(commit_committer)
-    if committer and committer not in TRUSTED_OWNERS and committer not in GITHUB_COMMITTERS:
+    author_l, pusher_l, commit_author_l, committer = people
+    if any(name not in TRUSTED_OWNERS for name in (author_l, pusher_l, commit_author_l)):
+        return False
+    if committer not in TRUSTED_OWNERS and committer not in GITHUB_COMMITTERS:
         return False
     return True
 
@@ -123,6 +126,7 @@ def decision(
     commit_author: str = "",
     commit_committer: str = "",
     identity_readable: bool = True,
+    commit_verified: bool = False,
 ) -> tuple[str, str]:
     if not is_pr:
         return "skip", "locked-tests: not a pull request; the gate applies to pull requests"
@@ -135,12 +139,17 @@ def decision(
                 locked.append(norm(name))
     if not locked:
         return "ok", "locked-tests: no locked test files in this pull request"
+    if not _lower(author) or not _lower(pusher):
+        return "fail", "locked-tests: pull request author or sender is empty; failing closed"
     if not reviews_readable:
         return "fail", "locked-tests: reviews could not be read; failing closed"
-    if change_is_trusted(author, pusher, commit_author, commit_committer, identity_readable):
+    if commit_verified and change_is_trusted(
+        author, pusher, commit_author, commit_committer, identity_readable
+    ):
         return (
             "ok",
-            "locked-tests: fluentum-chain authored this change; a second approval is not required",
+            "locked-tests: fluentum-chain authored this verified change; "
+            "a second approval is not required",
         )
     if trusted_approved_head(reviews or [], head_sha):
         return "ok", f"locked-tests: fluentum-chain approved {head_sha}"
@@ -183,16 +192,12 @@ def pull_request_files(repo: str, number: str, token: str) -> list[tuple[str, st
     return files
 
 
-def fetch_reviews(repo: str, number: str, token: str) -> tuple[bool, list]:
-    """Return (readable, reviews). Unreadable results fail closed."""
+def gather_reviews(fetch_page, max_pages: int = MAX_REVIEW_PAGES) -> tuple[bool, list]:
+    """Read every review page. A short page ends the list. A full final page fails closed."""
     reviews: list = []
     try:
-        for page in range(1, MAX_REVIEW_PAGES + 1):
-            url = (
-                f"https://api.github.com/repos/{repo}/pulls/{number}/reviews"
-                f"?per_page=100&page={page}"
-            )
-            batch = api_json(url, token)
+        for page in range(1, max_pages + 1):
+            batch = fetch_page(page)
             if not isinstance(batch, list):
                 return False, []
             reviews.extend(batch)
@@ -203,22 +208,56 @@ def fetch_reviews(repo: str, number: str, token: str) -> tuple[bool, list]:
         return False, []
 
 
-def fetch_head_identity(repo: str, sha: str, token: str) -> tuple[bool, str, str]:
-    """Return (readable, author login, committer login).
+def fetch_reviews(repo: str, number: str, token: str) -> tuple[bool, list]:
+    """Return (readable, reviews). Unreadable results fail closed."""
 
-    A commit with no GitHub login is reported as unknown, which is not trusted.
+    def fetch_page(page: int):
+        url = (
+            f"https://api.github.com/repos/{repo}/pulls/{number}/reviews"
+            f"?per_page=100&page={page}"
+        )
+        return api_json(url, token)
+
+    return gather_reviews(fetch_page)
+
+
+def identity_from_commit(commit: dict) -> tuple[str, str, bool]:
+    """Return (author login, committer login, verification.verified).
+
+    verified is true only when commit.verification.verified is JSON true.
+    A missing login is unknown, which is not trusted.
     """
+    if not isinstance(commit, dict):
+        return "unknown", "unknown", False
+    author = ((commit.get("author") or {}).get("login")) or "unknown"
+    committer = ((commit.get("committer") or {}).get("login")) or "unknown"
+    verification = (commit.get("commit") or {}).get("verification") or {}
+    verified = verification.get("verified") is True
+    return author, committer, verified
+
+
+def fetch_head_identity(repo: str, sha: str, token: str) -> tuple[bool, str, str, bool]:
+    """Return (readable, author login, committer login, verified)."""
     if not sha:
-        return False, "", ""
+        return False, "", "", False
     try:
         commit = api_json(f"https://api.github.com/repos/{repo}/commits/{sha}", token)
     except (urllib.error.URLError, OSError, json.JSONDecodeError, KeyError, TypeError, ValueError):
-        return False, "", ""
-    if not isinstance(commit, dict):
-        return False, "", ""
-    author = ((commit.get("author") or {}).get("login")) or "unknown"
-    committer = ((commit.get("committer") or {}).get("login")) or "unknown"
-    return True, author, committer
+        return False, "", "", False
+    author, committer, verified = identity_from_commit(commit)
+    return True, author, committer, verified
+
+
+def actor_from_event(payload: dict) -> tuple[str, str]:
+    """Return (pull request author, event sender).
+
+    The sender is the actor on opened, reopened, synchronize, and
+    ready_for_review. It is not limited to synchronize.
+    """
+    pull = payload.get("pull_request") or {}
+    author = ((pull.get("user") or {}).get("login")) or ""
+    sender = ((payload.get("sender") or {}).get("login")) or ""
+    return author, sender
 
 
 def main() -> int:
@@ -231,20 +270,19 @@ def main() -> int:
     try:
         payload = json.loads(Path(payload_path).read_text(encoding="utf-8"))
         pull = payload["pull_request"]
-        author = (pull.get("user") or {}).get("login", "")
+        author, sender = actor_from_event(payload)
         token = os.environ["GITHUB_TOKEN"]
         repo = os.environ["GITHUB_REPOSITORY"]
         number = str(pull["number"])
         head_sha = (pull.get("head") or {}).get("sha") or ""
         files = pull_request_files(repo, number, token)
         reviews_readable, reviews = fetch_reviews(repo, number, token)
-        identity_readable, commit_author, commit_committer = fetch_head_identity(repo, head_sha, token)
+        identity_readable, commit_author, commit_committer, commit_verified = fetch_head_identity(
+            repo, head_sha, token
+        )
     except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError, urllib.error.URLError) as exc:
         print(f"locked-tests: could not read pull request data ({exc}); failing closed")
         return 1
-    action = payload.get("action") or ""
-    sender = (payload.get("sender") or {}).get("login") or ""
-    pusher = sender if action == "synchronize" else ""
     status, message = decision(
         files,
         author,
@@ -252,10 +290,11 @@ def main() -> int:
         head_sha=head_sha,
         reviews=reviews,
         reviews_readable=reviews_readable,
-        pusher=pusher,
+        pusher=sender,
         commit_author=commit_author,
         commit_committer=commit_committer,
         identity_readable=identity_readable,
+        commit_verified=commit_verified,
     )
     print(message)
     return 0 if status == "ok" else 1

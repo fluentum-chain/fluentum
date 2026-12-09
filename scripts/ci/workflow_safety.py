@@ -4,8 +4,10 @@
 The `on` key is parsed as YAML. PyYAML otherwise turns the bare word `on`
 into the boolean True, which hides the trigger map. Untrusted events are
 pull_request, pull_request_review, pull_request_review_comment, and
-issue_comment. A secrets-context use is secrets.NAME, secrets['NAME'],
-secrets["NAME"], secrets[expr], toJSON(secrets), or ${{ secrets }}.
+issue_comment. Inside ${{ }}, the token secrets is the secrets context,
+including join(secrets.*, ...), format('{0}', secrets.X), and !secrets.
+A job-level secrets key, including secrets: inherit, is the same on an
+untrusted event.
 """
 
 from __future__ import annotations
@@ -24,18 +26,10 @@ UNTRUSTED = {
     "pull_request_review_comment",
     "issue_comment",
 }
-# The secrets context, not the English word and not a job id named secrets.
-# secrets.NAME, secrets['NAME'], secrets["NAME"], secrets[expr],
-# toJSON(secrets), and a bare ${{ secrets }}.
-SECRET_CONTEXT = re.compile(
-    r"""(?xi)
-    \bsecrets\s*\.\s*[A-Za-z0-9_]+
-    | \bsecrets\s*\[
-    | \b(?:to|from)json\s*\(\s*secrets\b
-    | \$\{\{\s*secrets\b
-    | \(\s*secrets\s*[,)]
-    """
-)
+# ${{ ... }} expressions. secrets is a context token when it is not a property
+# of another object (steps.secrets) and not part of a longer identifier.
+EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
+SECRET_TOKEN = re.compile(r"(?i)(?<![A-Za-z0-9_.])secrets(?![A-Za-z0-9_])")
 BOOL_TAG = "tag:yaml.org,2002:bool"
 
 
@@ -80,6 +74,27 @@ def on_value(data):
     return None
 
 
+def expression_uses_secrets(text: str) -> bool:
+    """True when a secrets context token appears inside any ${{ }} expression."""
+    for match in EXPRESSION.finditer(text):
+        if SECRET_TOKEN.search(match.group(1)):
+            return True
+    return False
+
+
+def jobs_pass_secrets(data) -> bool:
+    """True when any job sets secrets, including secrets: inherit."""
+    if not isinstance(data, dict):
+        return False
+    jobs = data.get("jobs")
+    if not isinstance(jobs, dict):
+        return False
+    for job in jobs.values():
+        if isinstance(job, dict) and "secrets" in job:
+            return True
+    return False
+
+
 def problems(text: str) -> list[str]:
     try:
         data = yaml.load(text, Loader=GitHubLoader)
@@ -89,8 +104,10 @@ def problems(text: str) -> list[str]:
     found = []
     for name in sorted(names & FORBIDDEN):
         found.append(f"uses {name}")
-    if names & UNTRUSTED and SECRET_CONTEXT.search(text):
+    if names & UNTRUSTED and expression_uses_secrets(text):
         found.append("uses the secrets context in an untrusted workflow")
+    if names & UNTRUSTED and jobs_pass_secrets(data):
+        found.append("passes job secrets in an untrusted workflow")
     return found
 
 
