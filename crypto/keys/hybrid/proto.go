@@ -253,11 +253,11 @@ func encodeVarint(buf []byte, offset int, v uint64) int {
 	offset -= n
 	base := offset
 	for v >= 1<<7 {
-		buf[offset] = uint8(v&0x7f | 0x80)
+		buf[offset] = byte(v&0x7f) | 0x80 //nolint:gosec // G115: masked to 7 bits
 		v >>= 7
 		offset++
 	}
-	buf[offset] = uint8(v)
+	buf[offset] = byte(v) //nolint:gosec // G115: the remainder is below 128
 	return base
 }
 

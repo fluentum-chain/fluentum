@@ -78,7 +78,7 @@ func TestFileKeyRoundTrip(t *testing.T) {
 	stateFile := filepath.Join(dir, "priv_validator_state.json")
 	pv := privval.NewFilePV(priv, keyFile, stateFile)
 	pv.Save()
-	raw, err := os.ReadFile(keyFile)
+	raw, err := os.ReadFile(keyFile) //nolint:gosec // G304: path is t.TempDir plus a fixed name
 	if err != nil {
 		t.Fatal(err)
 	}

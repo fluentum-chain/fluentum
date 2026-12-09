@@ -36,11 +36,11 @@ type vector struct {
 func TestPublishedVectors(t *testing.T) {
 	path := filepath.Join(moduleRoot(t), "testdata", "pq-vectors", "hybrid-ed25519-ml-dsa-65.json")
 	if os.Getenv("FLUENTUM_WRITE_VECTORS") == "1" {
-		if err := os.WriteFile(path, mustVectorFile(t), 0o644); err != nil {
+		if err := os.WriteFile(path, mustVectorFile(t), 0o600); err != nil { //nolint:gosec // G304: path is the repo vector file
 			t.Fatal(err)
 		}
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: path is the repo vector file
 	if err != nil {
 		t.Fatal(err)
 	}
