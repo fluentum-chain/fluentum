@@ -19,8 +19,10 @@ const (
 	// A later scheme takes the next id and a new branch in verify.
 	SchemeEd25519MLDSA65 byte = 1
 
-	// KeyType is the consensus and account algorithm name.
-	KeyType = "hybrid_ed25519_ml_dsa_65"
+	// algorithmName is the consensus and account algorithm name.
+	// KeyType is that name. The value is not an API credential.
+	algorithmName = "hybrid_ed25519_ml_dsa_65"
+	KeyType       = algorithmName
 
 	// SeedSize is the master seed length. HKDF expands it into the two
 	// scheme seeds. The encoded private key is the header plus this seed.
