@@ -17,6 +17,7 @@ import outside_contributor
 import paths
 import signing_guard
 import workflow_safety
+import crypto_review
 from crypto_review import decision as crypto_decision
 
 
@@ -489,6 +490,12 @@ class LockedAndReviewTest(unittest.TestCase):
         self.assertIn("CRYPTO_REVIEW=required", message)
         status, message = crypto_decision(["README.md"], True)
         self.assertEqual(status, "clear")
+
+    def test_crypto_review_reads_a_renamed_tuple(self):
+        files = [("renamed", "app/moved.go", "crypto/sign/sign_test.go")]
+        status, message = crypto_decision(crypto_review.paths_in(files), True)
+        self.assertEqual(status, "flag")
+        self.assertIn("crypto/sign/sign_test.go", message)
 
 
 if __name__ == "__main__":

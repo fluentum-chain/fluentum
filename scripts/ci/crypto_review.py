@@ -14,6 +14,17 @@ from pathlib import Path
 from paths import needs_crypto_review
 
 
+def paths_in(files: list[tuple]) -> list[str]:
+    """Current path and, when present, the path before a rename."""
+    names = []
+    for item in files:
+        if len(item) > 1 and item[1]:
+            names.append(item[1])
+        if len(item) > 2 and item[2]:
+            names.append(item[2])
+    return names
+
+
 def decision(files: list[str], is_pr: bool) -> tuple[str, str]:
     if not is_pr:
         return "skip", "crypto-review: not a pull request; no flag"
@@ -39,7 +50,7 @@ def main() -> int:
         str(pull["number"]),
         os.environ["GITHUB_TOKEN"],
     )
-    _status, message = decision([path for _, path in files], True)
+    _status, message = decision(paths_in(files), True)
     print(message)
     print("crypto-review: enforcement is CODEOWNERS plus a required review, an owner setting")
     return 0
