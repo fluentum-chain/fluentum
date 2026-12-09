@@ -16,7 +16,7 @@ configured; see `docs/owner-steps.md`. What each job means is in
 | Release | `make release`, then `make vuln-binary` | Two release builds are byte-identical, checksums are written, and the binary scan matches the same exception list |
 | Secrets | `make secrets` | The working tree is clean and a planted fixture outside the tree is detected |
 | Semgrep | Semgrep 1.188.0 | `p/golang` and `semgrep/fluentum.yml` report no errors |
-| Workflow safety | `make workflow-safety` and `make guards` | No `pull_request_target`, no `secrets.*` on a pull request workflow, and the guard unit tests pass |
+| Workflow safety | `make workflow-safety` and `make guards` | No `pull_request_target` or `workflow_run`, no `secrets.*` on a pull request workflow, and the guard unit tests pass |
 | Signing guard | `make signing-guard` | The script runs. Mode is `report` until hybrid signing lands |
 | Fuzz smoke | `make fuzz-smoke` | Any `Fuzz*` target under `crypto/` or `consensus/` runs for 10 seconds. None exist yet |
 | Locked tests | `scripts/ci/locked_tests.py` | On a push, the job passes. On a pull request, locked test edits need a code owner plus a label or approval |
