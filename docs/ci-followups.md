@@ -16,10 +16,8 @@ These were called out in review and are not implemented on this branch.
    `app`, `cmd`, `internal`, `crypto`, and `consensus`, not every Go file
    in the repository.
 
-4. A locked-test approval is the reviewer's latest state. It is not checked
-   against the pull request head commit, so an approval of an older commit
-   still counts. The pull request files API is not checked for the 3000-file
-   cap. A truncated list would not fail the job.
+4. The pull request files API is not checked for the 3000-file cap. A
+   truncated list would not fail the job.
 
 5. The govulncheck trace for `GO-2026-5932` is not stored in this repository.
    The exception and the review date 2027-03-03 stay in

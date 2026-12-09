@@ -1,18 +1,18 @@
-# Placeholder owner for Adam. Adam may name a maintainer in place of
-# @kellyadamtan. See docs/owner-steps.md.
+# fluentum-chain is the repository owner and the code owner.
+# Bots push as kellyadamtan. That login is not a code owner.
 # The last matching pattern wins.
 
-* @kellyadamtan
+* @fluentum-chain
 
-/.github/ @kellyadamtan
-/.github/CODEOWNERS @kellyadamtan
+/.github/ @fluentum-chain
+/.github/CODEOWNERS @fluentum-chain
 
-/consensus/ @kellyadamtan
-/crypto/ @kellyadamtan
-/crypto/**/testdata/ @kellyadamtan
-/consensus/**/testdata/ @kellyadamtan
-/testdata/pq-vectors/ @kellyadamtan
-/tests/locked/ @kellyadamtan
-/scripts/ci/ @kellyadamtan
-/Makefile @kellyadamtan
-/semgrep/ @kellyadamtan
+/consensus/ @fluentum-chain
+/crypto/ @fluentum-chain
+/crypto/**/testdata/ @fluentum-chain
+/consensus/**/testdata/ @fluentum-chain
+/testdata/pq-vectors/ @fluentum-chain
+/tests/locked/ @fluentum-chain
+/scripts/ci/ @fluentum-chain
+/Makefile @fluentum-chain
+/semgrep/ @fluentum-chain

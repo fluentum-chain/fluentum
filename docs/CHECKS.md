@@ -53,10 +53,16 @@ so the job reports that and passes.
 `testdata/pq-vectors/`, a `*_test.go` file under `consensus/` or `crypto/`,
 or anything under `crypto/**/testdata` or `consensus/**/testdata`. A rename
 or deletion counts: both the new path and `previous_filename` are checked.
-The author must be a code owner of those files, and the pull request needs
-the label `locked-tests-ok` or an approving review from a code owner. The
-script reads that through the GitHub API with the job token. On a branch
-push there is no pull request, so the job says so and passes.
+`fluentum-chain` is the trusted owner. A change authored and pushed by
+`fluentum-chain` passes without a second approval. A change authored or
+pushed by anyone else, including `kellyadamtan` (the login bots push as),
+fails unless `fluentum-chain` has an `APPROVED` review on the current head
+SHA. An approval of an older commit does not count, and the
+`locked-tests-ok` label is not a bypass. If the review list cannot be read,
+the job fails. If the head commit cannot be read, the change is not treated
+as owner-authored. The script reads that through the
+GitHub API with the job token. On a branch push there is no pull request,
+so the job says so and passes.
 
 `Outside contributor` fails a pull request from a fork, or from someone who
 is not an owner, member, or collaborator, when it changes non-test Go and
@@ -64,9 +70,9 @@ does not add or modify a `*_test.go` file. A docs-only pull request is exempt.
 
 `Crypto review flag` prints `CRYPTO_REVIEW=required` when a pull request
 touches `consensus/`, `crypto/`, `testdata/pq-vectors/`, or a path whose name
-contains signing or key material. The job does not fail. A human review is
-required only after branch protection and code-owner review are turned on.
-That is an owner setting, listed in `docs/owner-steps.md`.
+contains signing or key material. The job does not fail. Branch protection,
+which the owner is applying, is what requires the human review. See
+`docs/owner-steps.md`.
 
-`@kellyadamtan` is the placeholder code owner. Adam may name a maintainer
-by editing `CODEOWNERS`.
+`@fluentum-chain` is the code owner and the approver for locked paths. Bots
+push as `kellyadamtan`. Branch protection is being applied by the owner.

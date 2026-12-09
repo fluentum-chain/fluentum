@@ -26,7 +26,7 @@ enabled on this repository yet. Enabling it is an owner setting, listed in
 `docs/owner-steps.md`.
 
 Until that setting is on, contact the maintainer named in
-`.github/CODEOWNERS` (`@kellyadamtan`) through a private GitHub channel and
+`.github/CODEOWNERS` (`@fluentum-chain`) through a private GitHub channel and
 wait for a private reply before sending detail. Do not send exploit detail
 to a public inbox, and do not attach it to a commit.
 

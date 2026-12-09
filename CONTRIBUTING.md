@@ -26,8 +26,9 @@ criteria.
 
 ## Review
 
-`.github/CODEOWNERS` names the reviewer. Branch protection is not enabled,
-so GitHub does not enforce the review yet. See `docs/owner-steps.md`.
+`.github/CODEOWNERS` names `@fluentum-chain` as the code owner and approver.
+Bots push as `kellyadamtan`. Branch protection is being applied by the
+owner. See `docs/owner-steps.md`.
 
 Before a change is described as working in `README.md`, the matching check
 has to pass on this branch. The README does not carry a throughput or

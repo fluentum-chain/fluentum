@@ -2,8 +2,8 @@
 
 Workflow: `.github/workflows/ci.yml`. It runs on a push to
 `stage2/ci-guardrails` and on a pull request into `main`. The trigger is
-`pull_request`, not `pull_request_target`. Branch protection is not
-configured; see `docs/owner-steps.md`. What each job means is in
+`pull_request`, not `pull_request_target`. Branch protection is being
+applied by the owner; see `docs/owner-steps.md`. What each job means is in
 `docs/CHECKS.md`.
 
 | Job name | Command | Pass condition |
@@ -19,7 +19,7 @@ configured; see `docs/owner-steps.md`. What each job means is in
 | Workflow safety | `make workflow-safety` and `make guards` | No `pull_request_target` or `workflow_run`, and no secrets context on untrusted pull-request events |
 | Signing guard | `make signing-guard` | The script runs. Mode is `report` until hybrid signing lands |
 | Fuzz smoke | `make fuzz-smoke` | Any `Fuzz*` target under `crypto/` or `consensus/` runs for 10 seconds. None exist yet |
-| Locked tests | `scripts/ci/locked_tests.py` | On a push, the job passes. On a pull request, locked test edits need a code owner plus a label or approval |
+| Locked tests | `scripts/ci/locked_tests.py` | On a push, the job passes. On a pull request, a locked path change by anyone other than `fluentum-chain` needs that account's approval on the current head SHA |
 | Outside contributor | `scripts/ci/outside_contributor.py` | Outside pull requests that change production Go also change a test. Docs-only pull requests pass |
 | Crypto review flag | `scripts/ci/crypto_review.py` | Prints whether a human review is indicated. Does not fail the build |
 | Proto | `make proto` | `buf` v1.75.0 `buf lint` passes |
