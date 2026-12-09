@@ -1,0 +1,4 @@
+# Repo-relative directory prefixes.
+# A classical-signing match under one of these prefixes is not a finding.
+# crypto/hybrid is where ML-DSA and Ed25519 may be combined.
+crypto/hybrid/
