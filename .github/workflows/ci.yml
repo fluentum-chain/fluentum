@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - stage2/ci-guardrails
+      - stage2/hybrid-signing
   pull_request:
     branches:
       - main

@@ -74,7 +74,8 @@ def main() -> int:
     patterns = [re.compile(item) for item in load_lines(root / "scripts" / "classical-signing-patterns.txt")]
     findings = scan(root, patterns, prefixes)
     print(f"signing-guard: mode={mode}")
-    print("signing-guard: TODO(hybrid): switch scripts/signing-guard-mode.txt to enforce")
+    if mode == "report":
+        print("signing-guard: report mode is temporary; switch scripts/signing-guard-mode.txt to enforce")
     if not findings:
         print("signing-guard: no classical-only signing outside the allowlist")
         return 0

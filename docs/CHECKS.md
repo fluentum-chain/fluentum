@@ -36,13 +36,12 @@ token is read-only. No deploy key is configured.
 
 `Signing guard` looks for classical signature APIs in first-party Go, outside
 `crypto/hybrid/`. The patterns and the allowlist are files under `scripts/`.
-The mode file is `report` until hybrid signing code lands, so findings are
-printed and the job still passes. `docs/signing-guard.md` says how to switch
-it to `enforce`.
+The mode file is `enforce`, so a finding fails the job. `docs/signing-guard.md`
+describes the two modes.
 
-`Fuzz smoke` runs `go test -fuzz=Fuzz -fuzztime=10s` for any `Fuzz*` function
-under `crypto/` or `consensus/`. There are none yet, so the job reports that
-and passes.
+`Fuzz smoke` runs `go test -fuzz=^Name$ -fuzztime=10s` once for each `Fuzz*`
+function under `crypto/` or `consensus/`. `go test` accepts one fuzz target
+at a time.
 
 ## Review gates
 

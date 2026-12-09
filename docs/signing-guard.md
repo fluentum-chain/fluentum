@@ -19,9 +19,6 @@ hybrid package.
 
 `scripts/signing-guard-mode.txt` holds one word: `report` or `enforce`.
 
-The file is `report` until the hybrid implementation lands. In report mode
-the script prints every finding and exits 0. In enforce mode any finding
-outside the allowlist fails the build.
-
-TODO(hybrid): switch the mode file to `enforce` when `crypto/hybrid`
-exists as code and classical-only signers must fail CI.
+The mode on this branch is `enforce`. A finding outside
+`scripts/signing-allowlist.txt` fails the build. `report` still prints
+findings and exits 0; it is not the mode in use.

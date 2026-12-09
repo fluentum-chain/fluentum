@@ -34,9 +34,9 @@ class SigningGuardTest(unittest.TestCase):
             findings = signing_guard.scan(root, patterns, ("crypto/hybrid/",))
             self.assertEqual(findings, ["app/wire.go:2: func f() { ed25519.Sign(nil, nil) }"])
 
-    def test_mode_file_is_report(self):
+    def test_mode_file_is_enforce(self):
         mode = signing_guard.load_mode(signing_guard.repo_root() / "scripts" / "signing-guard-mode.txt")
-        self.assertEqual(mode, "report")
+        self.assertEqual(mode, "enforce")
 
 
 class WorkflowSafetyTest(unittest.TestCase):
