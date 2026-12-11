@@ -30,7 +30,7 @@ def repo_root() -> Path:
 
 def module_cache() -> Path:
     env = os.environ.copy()
-    env.setdefault("GOTOOLCHAIN", "go1.26.11")
+    env.setdefault("GOTOOLCHAIN", "go1.26.12")
     completed = subprocess.run(
         ["go", "env", "GOMODCACHE"],
         check=True,
@@ -43,7 +43,7 @@ def module_cache() -> Path:
 
 def download(module: str) -> None:
     env = os.environ.copy()
-    env.setdefault("GOTOOLCHAIN", "go1.26.11")
+    env.setdefault("GOTOOLCHAIN", "go1.26.12")
     subprocess.run(
         ["go", "mod", "download", module],
         check=True,

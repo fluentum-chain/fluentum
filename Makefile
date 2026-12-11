@@ -2,7 +2,7 @@ SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := build
 
 # Use the Go patch required by Cosmos SDK v0.55.1.
-export GOTOOLCHAIN := go1.26.11
+export GOTOOLCHAIN := go1.26.12
 
 GO ?= go
 APP := fluentumd
