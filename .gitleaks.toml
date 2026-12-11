@@ -1,0 +1,8 @@
+# build/ holds the committed patched module trees under build/forks and
+# local node homes elsewhere in that directory. The default rules still
+# apply outside build/.
+[extend]
+useDefault = true
+
+[allowlist]
+paths = ['''(?:^|/)build/''']

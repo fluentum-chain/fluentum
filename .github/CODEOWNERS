@@ -14,5 +14,7 @@
 /testdata/pq-vectors/ @fluentum-chain
 /tests/locked/ @fluentum-chain
 /scripts/ci/ @fluentum-chain
+/scripts/prepare-hybrid-fork.py @fluentum-chain
+/build/forks/ @fluentum-chain
 /Makefile @fluentum-chain
 /semgrep/ @fluentum-chain

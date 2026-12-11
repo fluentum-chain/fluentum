@@ -1,15 +1,15 @@
 # Continuous integration
 
 Workflow: `.github/workflows/ci.yml`. It runs on a push to
-`stage2/ci-guardrails` and to `main`, and on a pull request into `main`.
-The pull request types are `opened`, `synchronize`, `reopened`, and
-`ready_for_review`. The trigger is `pull_request`, not
+`stage2/ci-guardrails`, `stage2/hybrid-signing`, or `main`, and on a pull
+request into `main`. The pull request types are `opened`, `synchronize`,
+`reopened`, and `ready_for_review`. The trigger is `pull_request`, not
 `pull_request_target`. Branch protection is being applied by the owner;
 see `docs/owner-steps.md`. What each job means is in `docs/CHECKS.md`.
 
 | Job name | Command | Pass condition |
 | --- | --- | --- |
-| Build | `make build`, then `fluentumd version` | The binary is produced |
+| Build | `make build`, then `fluentumd version`, then `scripts/ci/restart_query.sh` | The binary is produced, a balance query succeeds, and the same query succeeds after the node is stopped and started again |
 | Vet | `make vet` | `go vet ./...` passes |
 | Test | `make test` | `go test -race -count=1 ./...` passes |
 | Lint | `make lint` | `golangci-lint` v2.15.0, with `gosec`, reports nothing |
@@ -17,9 +17,9 @@ see `docs/owner-steps.md`. What each job means is in `docs/CHECKS.md`.
 | Release | `make release`, then `make vuln-binary` | Two release builds are byte-identical, checksums are written, and the binary scan matches the same exception list |
 | Secrets | `make secrets` | The working tree is clean and a planted fixture outside the tree is detected |
 | Semgrep | Semgrep 1.188.0 | `p/golang` and `semgrep/fluentum.yml` report no errors |
-| Workflow safety | `make workflow-safety` and `make guards` | No `pull_request_target` or `workflow_run`, and no secrets context or job `secrets` key on untrusted pull-request events |
-| Signing guard | `make signing-guard` | The script runs. Mode is `report` until hybrid signing lands |
-| Fuzz smoke | `make fuzz-smoke` | Any `Fuzz*` target under `crypto/` or `consensus/` runs for 10 seconds. None exist yet |
+| Workflow safety | `make workflow-safety` and `make guards` | No `pull_request_target` or `workflow_run`, no secrets context or job `secrets` key on untrusted pull-request events, and the guard unit tests pass |
+| Signing guard | `make signing-guard` | Mode is `enforce`. A classical-only match outside `crypto/hybrid/` fails the job |
+| Fuzz smoke | `make fuzz-smoke` | Each `Fuzz*` target under `crypto/` or `consensus/` runs for 10 seconds |
 | Locked tests | `scripts/ci/locked_tests.py` | On a push, the job passes. On a pull request, a locked path change passes without a review only when `fluentum-chain` authored a GitHub-verified head commit and sent the event. Otherwise that account must approve the current head SHA |
 | Outside contributor | `scripts/ci/outside_contributor.py` | Outside pull requests that change production Go also change a test. Docs-only pull requests pass |
 | Crypto review flag | `scripts/ci/crypto_review.py` | Prints whether a human review is indicated. Does not fail the build |

@@ -18,3 +18,8 @@ is ignored by the classifier only:
 The ignore list is in `scripts/check-licence.sh`. A new unidentified
 module fails the check until it is read and, if the text is an accepted
 licence, added here.
+
+`github.com/cloudflare/circl` v1.6.5 is a direct dependency. Go 1.26.11
+has no `crypto/mldsa` package, and this module supplies ML-DSA-65. Its
+`LICENSE` file at that tag is the 3-clause BSD licence. That licence is
+permissive and is in the set `make licence` accepts.

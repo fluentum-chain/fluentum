@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"os"
+	"strings"
 	"testing"
 
 	serverconfig "github.com/cosmos/cosmos-sdk/server/config"
@@ -50,7 +52,45 @@ func TestDefaultListenersAreLoopback(t *testing.T) {
 	if cfg.MinGasPrices != "0uflumx" {
 		t.Fatalf("min gas prices %q", cfg.MinGasPrices)
 	}
-	if cfg.AppDBBackend != "pebbledb" {
+	if cfg.AppDBBackend != "goleveldb" {
 		t.Fatalf("app db backend %q", cfg.AppDBBackend)
 	}
+	if cmt.DBBackend != "goleveldb" {
+		t.Fatalf("comet db backend %q", cmt.DBBackend)
+	}
+}
+
+func TestInitWritesGolevelDB(t *testing.T) {
+	home := t.TempDir()
+	run(t, "init", "node", "--chain-id", "t-1", "--home", home)
+	if got := topLevelTOML(t, home+"/config/config.toml", "db_backend"); got != "goleveldb" {
+		t.Fatalf("config.toml db_backend %q", got)
+	}
+	if got := topLevelTOML(t, home+"/config/app.toml", "app-db-backend"); got != "goleveldb" {
+		t.Fatalf("app.toml app-db-backend %q", got)
+	}
+}
+
+func topLevelTOML(t *testing.T, path, key string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path) //nolint:gosec // path is under t.TempDir
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		trim := strings.TrimSpace(line)
+		if trim == "" || strings.HasPrefix(trim, "#") {
+			continue
+		}
+		if strings.HasPrefix(trim, "[") {
+			break
+		}
+		name, value, ok := strings.Cut(trim, "=")
+		if !ok || strings.TrimSpace(name) != key {
+			continue
+		}
+		return strings.Trim(strings.TrimSpace(value), `"`)
+	}
+	t.Fatalf("top-level %s missing in %s", key, path)
+	return ""
 }

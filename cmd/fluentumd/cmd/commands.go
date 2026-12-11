@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 
 	"cosmossdk.io/log/v2"
 	dbm "github.com/cosmos/cosmos-db"
@@ -9,6 +11,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/fluentum-chain/fluentum/app"
+	"github.com/fluentum-chain/fluentum/crypto/hybrid"
 
 	"github.com/cosmos/cosmos-sdk/client"
 	"github.com/cosmos/cosmos-sdk/client/debug"
@@ -23,13 +26,28 @@ import (
 	authcmd "github.com/cosmos/cosmos-sdk/x/auth/client/cli"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 	genutilcli "github.com/cosmos/cosmos-sdk/x/genutil/client/cli"
+	genutiltypes "github.com/cosmos/cosmos-sdk/x/genutil/types"
 )
 
 func initRootCmd(rootCmd *cobra.Command, txConfig client.TxConfig, basicManager module.BasicManager) {
 	sdk.GetConfig().Seal()
 
+	initCmd := genutilcli.InitCmd(basicManager, app.DefaultNodeHome)
+	consensusAlgo := initCmd.Flags().Lookup(genutilcli.FlagConsensusKeyAlgo)
+	if consensusAlgo == nil {
+		panic("consensus key algorithm flag is missing")
+	}
+	consensusAlgo.DefValue = hybrid.KeyType
+	if err := consensusAlgo.Value.Set(hybrid.KeyType); err != nil {
+		panic(err)
+	}
+	initCmd.PreRunE = rejectNonHybridConsensus
+
+	keysCmd := keys.Commands()
+	setHybridKeyTypeDefault(keysCmd)
+
 	rootCmd.AddCommand(
-		genutilcli.InitCmd(basicManager, app.DefaultNodeHome),
+		initCmd,
 		NewTestnetCmd(basicManager, banktypes.GenesisBalancesIterator{}),
 		debug.Cmd(),
 		pruning.Cmd(newApp, app.DefaultNodeHome),
@@ -43,12 +61,63 @@ func initRootCmd(rootCmd *cobra.Command, txConfig client.TxConfig, basicManager 
 		genesisCommand(txConfig, basicManager),
 		queryCommand(),
 		txCommand(),
-		keys.Commands(),
+		keysCmd,
 	)
 }
 
+func rejectNonHybridConsensus(cmd *cobra.Command, _ []string) error {
+	algo, err := cmd.Flags().GetString(genutilcli.FlagConsensusKeyAlgo)
+	if err != nil {
+		return err
+	}
+	if algo != hybrid.KeyType {
+		return fmt.Errorf("consensus key algorithm %q is rejected; this chain requires %s", algo, hybrid.KeyType)
+	}
+	return nil
+}
+
+func setHybridKeyTypeDefault(cmd *cobra.Command) {
+	if flag := cmd.Flags().Lookup("key-type"); flag != nil {
+		flag.DefValue = hybrid.KeyType
+		_ = flag.Value.Set(hybrid.KeyType)
+	}
+	for _, child := range cmd.Commands() {
+		setHybridKeyTypeDefault(child)
+	}
+}
+
 func genesisCommand(txConfig client.TxConfig, basicManager module.BasicManager) *cobra.Command {
-	return genutilcli.Commands(txConfig, basicManager, app.DefaultNodeHome)
+	cmd := genutilcli.Commands(txConfig, basicManager, app.DefaultNodeHome)
+	validate, _, err := cmd.Find([]string{"validate"})
+	if err != nil || validate == nil || validate.RunE == nil {
+		panic("genesis validate command is missing")
+	}
+	inner := validate.RunE
+	validate.RunE = func(cmd *cobra.Command, args []string) error {
+		if err := inner(cmd, args); err != nil {
+			return err
+		}
+		return validateGenesisAccounts(cmd, args)
+	}
+	return cmd
+}
+
+func validateGenesisAccounts(cmd *cobra.Command, args []string) error {
+	serverCtx := server.GetServerContextFromCmd(cmd)
+	clientCtx := client.GetClientContextFromCmd(cmd)
+	genesis := serverCtx.Config.GenesisFile()
+	if len(args) == 1 {
+		genesis = args[0]
+	}
+	appGenesis, err := genutiltypes.AppGenesisFromFile(genesis)
+	if err != nil {
+		return err
+	}
+	var genState map[string]json.RawMessage
+	if err := json.Unmarshal(appGenesis.AppState, &genState); err != nil {
+		return err
+	}
+	return app.ValidateGenesisAccounts(clientCtx.Codec, genState)
 }
 
 func queryCommand() *cobra.Command {

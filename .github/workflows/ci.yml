@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - stage2/ci-guardrails
+      - stage2/hybrid-signing
       - main
   pull_request:
     branches:
@@ -33,6 +34,7 @@ jobs:
             tools/go.sum
       - run: make build
       - run: ./build/fluentumd version
+      - run: bash scripts/ci/restart_query.sh
 
   vet:
     name: Vet

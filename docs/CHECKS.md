@@ -5,7 +5,8 @@ It does not mean a chain is producing blocks.
 
 ## Build, types, and tests
 
-- `Build` compiles `fluentumd`.
+- `Build` compiles `fluentumd`, then starts one node, queries a balance,
+  stops the node, starts it again, and checks the balance still matches.
 - `Vet` runs `go vet` on every package.
 - `Lint` runs golangci-lint v2.15.0, including gosec.
 - `Test` runs `go test -race`.
@@ -41,13 +42,11 @@ events too. The job token is read-only. No deploy key is configured.
 
 `Signing guard` looks for classical signature APIs in first-party Go, outside
 `crypto/hybrid/`. The patterns and the allowlist are files under `scripts/`.
-The mode file is `report` until hybrid signing code lands, so findings are
-printed and the job still passes. `docs/signing-guard.md` says how to switch
-it to `enforce`.
+The mode file is `enforce`, so a finding fails the job. `docs/signing-guard.md`
+describes the two modes.
 
 `Fuzz smoke` runs each `Fuzz*` function under `crypto/` or `consensus/`
-in its own `go test -fuzz=<Name> -fuzztime=10s` process. There are none yet,
-so the job reports that and passes.
+in its own `go test -fuzz=<Name> -fuzztime=10s` process.
 
 ## Review gates
 

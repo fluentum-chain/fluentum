@@ -36,9 +36,9 @@ class SigningGuardTest(unittest.TestCase):
             findings = signing_guard.scan(root, patterns, ("crypto/hybrid/",))
             self.assertEqual(findings, ["app/wire.go:2: func f() { ed25519.Sign(nil, nil) }"])
 
-    def test_mode_file_is_report(self):
+    def test_mode_file_is_enforce(self):
         mode = signing_guard.load_mode(signing_guard.repo_root() / "scripts" / "signing-guard-mode.txt")
-        self.assertEqual(mode, "report")
+        self.assertEqual(mode, "enforce")
 
 
 class WorkflowSafetyTest(unittest.TestCase):
@@ -453,6 +453,25 @@ class LockedAndReviewTest(unittest.TestCase):
         self.assertTrue(paths.is_locked_test("consensus/types/testdata/case.bin"))
         self.assertFalse(paths.is_locked_test("app/testdata/foo.json"))
         self.assertFalse(paths.is_locked_test(".github/workflows/ci.yml"))
+        self.assertTrue(paths.is_locked_path("build/forks/cometbft/go.mod"))
+        self.assertTrue(paths.is_locked_path("scripts/prepare-hybrid-fork.py"))
+        self.assertFalse(paths.is_locked_path("scripts/localnet.sh"))
+
+    def test_fuzz_targets_accept_string_dirpaths(self):
+        real = fuzz_smoke.os_walk
+
+        def walk(start):
+            for directory, dirnames, filenames in real(start):
+                yield str(directory), dirnames, filenames
+
+        fuzz_smoke.os_walk = walk
+        try:
+            targets = fuzz_smoke.fuzz_targets(Path(__file__).resolve().parents[2])
+        finally:
+            fuzz_smoke.os_walk = real
+        names = {name for _, name in targets}
+        self.assertIn("FuzzParse", names)
+        self.assertIn("FuzzVerify", names)
 
     def test_fuzz_commands_are_one_target_each(self):
         commands = fuzz_smoke.fuzz_commands(

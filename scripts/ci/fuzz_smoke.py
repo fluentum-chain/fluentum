@@ -2,8 +2,10 @@
 """Run a short fuzz smoke test for any Fuzz* targets in signing packages.
 
 Signing packages are crypto/ and consensus/. If none of those packages
-contain a Fuzz function yet, the job exits 0. The hybrid implementation
-lands on another branch.
+contain a Fuzz function, the job exits 0.
+
+go test -fuzz accepts one target in one package. Each Fuzz function is
+run on its own for 10 seconds.
 """
 
 from __future__ import annotations
@@ -24,6 +26,8 @@ def fuzz_targets(root: Path) -> list[tuple[str, str]]:
         if not start.is_dir():
             continue
         for directory, dirnames, filenames in os_walk(start):
+            # os.walk yields str on Python older than 3.12 even when top is a Path.
+            directory = Path(directory)
             dirnames[:] = [name for name in dirnames if name not in {".git", "testdata"}]
             go_files = [name for name in filenames if name.endswith(".go")]
             if not go_files:

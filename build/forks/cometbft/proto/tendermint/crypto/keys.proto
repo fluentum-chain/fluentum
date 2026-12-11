@@ -1,0 +1,23 @@
+syntax = "proto3";
+package tendermint.crypto;
+
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/cometbft/cometbft/proto/tendermint/crypto";
+
+// PublicKey defines the keys available for use with Validators
+message PublicKey {
+  option (gogoproto.compare) = true;
+  option (gogoproto.equal) = true;
+
+  oneof sum {
+    bytes ed25519 = 1;
+    bytes secp256k1 = 2;
+    bytes bls12381 = 3;
+    bytes mldsa65 = 4;
+    bytes secp256k1eth = 5;
+    // hybrid_ed25519_mldsa65 is a scheme-tagged public key.
+    // The bytes are not raw ML-DSA-65.
+    bytes hybrid_ed25519_mldsa65 = 6;
+  }
+}

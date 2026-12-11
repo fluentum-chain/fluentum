@@ -1,5 +1,3 @@
-# TODO(hybrid): change the mode line below from "report" to "enforce"
-# once crypto/hybrid implements hybrid ML-DSA and Ed25519 signing.
 # report: print findings and exit 0.
 # enforce: exit 1 when a finding is outside the allowlist.
-report
+enforce

@@ -1,12 +1,13 @@
 module github.com/fluentum-chain/fluentum
 
-go 1.26.11
+go 1.26.12
 
 require (
 	cosmossdk.io/api v1.1.0
 	cosmossdk.io/client/v2 v2.11.0
 	cosmossdk.io/core v1.1.0
 	cosmossdk.io/log/v2 v2.1.0
+	github.com/cloudflare/circl v1.6.5
 	github.com/cometbft/cometbft v0.40.0
 	github.com/cosmos/cosmos-db v1.1.3
 	github.com/cosmos/cosmos-sdk v0.55.1
@@ -29,7 +30,7 @@ require (
 	cosmossdk.io/collections v1.4.0 // indirect
 	cosmossdk.io/depinject v1.2.1 // indirect
 	cosmossdk.io/errors v1.1.0 // indirect
-	cosmossdk.io/math v1.5.3 // indirect
+	cosmossdk.io/math v1.5.3
 	cosmossdk.io/schema v1.1.0 // indirect
 	filippo.io/bigmod v0.1.1-0.20260103110540-f8a47775ebe5 // indirect
 	filippo.io/edwards25519 v1.2.0 // indirect
@@ -71,7 +72,6 @@ require (
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/chzyer/readline v1.5.1 // indirect
-	github.com/cloudflare/circl v1.6.3 // indirect
 	github.com/cloudwego/base64x v0.1.7 // indirect
 	github.com/cncf/xds/go v0.0.0-20260202195803-dba9d589def2 // indirect
 	github.com/cockroachdb/errors v1.13.0 // indirect
@@ -108,7 +108,7 @@ require (
 	github.com/flynn/noise v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/getsentry/sentry-go v0.46.2 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
+	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/go-kit/kit v0.13.0 // indirect
 	github.com/go-kit/log v0.2.1 // indirect
 	github.com/go-logfmt/logfmt v0.6.1 // indirect
@@ -298,11 +298,11 @@ require (
 	go.yaml.in/yaml/v2 v2.4.4 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/arch v0.26.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/crypto/openpgp v0.1.0-deprecated // indirect
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect
 	golang.org/x/mod v0.42.0 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
@@ -316,7 +316,7 @@ require (
 	google.golang.org/genproto/googleapis/api v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/grpc v1.84.0 // indirect
-	google.golang.org/protobuf v1.36.12 // indirect
+	google.golang.org/protobuf v1.36.12
 	gotest.tools/v3 v3.5.2 // indirect
 	lukechampine.com/blake3 v1.4.1 // indirect
 	nhooyr.io/websocket v1.8.17 // indirect
@@ -328,7 +328,18 @@ require (
 // The v0.55.1 tag keeps these packages inside github.com/cosmos/cosmos-sdk.
 // Older nested modules are still on the proxy and would be selected instead.
 // Point them back at v0.55.1. Do not point them at CometBFT v1.x.
+//
+// build/forks/cometbft and build/forks/cosmos-sdk are the committed
+// v0.40.0 and v0.55.1 sources plus the hybrid public-key field and the
+// three hook variables. scripts/prepare-hybrid-fork.py checks
+// build/forks/SHA256SUMS. A local replace is not recorded in go.sum.
 replace (
+
+	// The CLI key store uses the Cosmos keyring, the same pin as the SDK.
+	github.com/99designs/keyring => github.com/cosmos/keyring v1.2.0
+	github.com/cometbft/cometbft => ./build/forks/cometbft
+	github.com/cosmos/cosmos-sdk => ./build/forks/cosmos-sdk
+
 	github.com/cosmos/cosmos-sdk/x/auth => github.com/cosmos/cosmos-sdk v0.55.1
 	github.com/cosmos/cosmos-sdk/x/authz => github.com/cosmos/cosmos-sdk v0.55.1
 	github.com/cosmos/cosmos-sdk/x/bank => github.com/cosmos/cosmos-sdk v0.55.1
@@ -344,4 +355,7 @@ replace (
 	github.com/cosmos/cosmos-sdk/x/staking => github.com/cosmos/cosmos-sdk v0.55.1
 	github.com/cosmos/cosmos-sdk/x/tx => github.com/cosmos/cosmos-sdk v0.55.1
 	github.com/cosmos/cosmos-sdk/x/upgrade => github.com/cosmos/cosmos-sdk v0.55.1
+
+	// Empty database values must round-trip. The SDK pins this commit for that.
+	github.com/syndtr/goleveldb => github.com/syndtr/goleveldb v1.0.1-0.20210819022825-2ae1ddf74ef7
 )

@@ -13,7 +13,8 @@ has no value. Fluentum has never deployed FLUMX as a real token.
 - Release ref: `15b66137f46b87940fcc15bb4da8262b2282eaca` (`15b66137`),
   consensus-identical with the live binary build. To run a node on the
   public testnet, build from this ref as the join guide shows. `main`
-  does not contain the hybrid signing code.
+  contains `crypto/hybrid` and the hybrid post-quantum signing code from
+  `15b66137`, and `main` matches `15b66137` for consensus code.
 
 ## Signing
 
@@ -138,7 +139,7 @@ lists.
 
 ## Build
 
-Go 1.26.11 is required. The Makefile sets `GOTOOLCHAIN=go1.26.11`, so a
+Go 1.26.12 is required. The Makefile sets `GOTOOLCHAIN=go1.26.12`, so a
 recent Go downloads that patch on the first build.
 
 ```bash
@@ -155,10 +156,10 @@ https://fluentum.tech/join.html, which builds from the release ref
 
 | Component | Version |
 | --- | --- |
-| fluentumd | `phase1` |
+| fluentumd | `stage2` |
 | Cosmos SDK | v0.55.1 |
 | CometBFT | v0.40.0 |
-| Go | 1.26.11 |
+| Go | 1.26.12 |
 
 How those versions were chosen is in `docs/adr/0001-stack-family.md`.
 Cosmos EVM is not a dependency.

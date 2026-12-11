@@ -6,7 +6,7 @@ buildable, the documentation accurate, and secrets out of git.
 
 ## Build and test
 
-Go 1.26.11 is selected by the Makefile.
+Go 1.26.12 is selected by the Makefile.
 
 ```bash
 make build

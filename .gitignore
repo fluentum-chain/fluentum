@@ -1,4 +1,6 @@
-/build/
+/build/*
+!/build/forks/
+!/build/forks/**
 /bin/
 /vendor/
 .testnets/
@@ -22,6 +24,7 @@ coverage.*
 .env
 *.pem
 *.key
+!/build/forks/**/*.key
 .idea/
 .vscode/
 __pycache__/

@@ -2,7 +2,7 @@ SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := build
 
 # Use the Go patch required by Cosmos SDK v0.55.1.
-export GOTOOLCHAIN := go1.26.11
+export GOTOOLCHAIN := go1.26.12
 
 GO ?= go
 APP := fluentumd
@@ -11,23 +11,26 @@ TOOLS := tools
 TOOL_BIN := $(CURDIR)/$(BUILD_DIR)/tools
 
 COMMIT := $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
-VERSION := phase1
+VERSION := stage2
 VERSION_PKG := github.com/cosmos/cosmos-sdk/version
 LD_VERSION := -X $(VERSION_PKG).Name=fluentum \
 	-X $(VERSION_PKG).AppName=$(APP) \
 	-X $(VERSION_PKG).Version=$(VERSION) \
 	-X $(VERSION_PKG).Commit=$(COMMIT)
 
-.PHONY: build test lint vet vuln proto localnet release gcp-binary secrets licence tools install-hooks clean guards signing-guard fuzz-smoke workflow-safety
+.PHONY: build test lint vet vuln proto localnet release gcp-binary secrets licence tools install-hooks clean guards signing-guard fuzz-smoke workflow-safety prepare
 
-build:
+prepare:
+	python3 scripts/prepare-hybrid-fork.py
+
+build: prepare
 	mkdir -p $(BUILD_DIR)
 	$(GO) build -trimpath -ldflags "$(LD_VERSION)" -o $(BUILD_DIR)/$(APP) ./cmd/fluentumd
 
-test:
+test: prepare
 	$(GO) test -race -count=1 ./...
 
-vet:
+vet: prepare
 	$(GO) vet ./...
 
 guards:
@@ -36,7 +39,7 @@ guards:
 signing-guard:
 	python3 scripts/ci/signing_guard.py
 
-fuzz-smoke:
+fuzz-smoke: prepare
 	python3 scripts/ci/fuzz_smoke.py
 
 workflow-safety:
@@ -61,10 +64,10 @@ $(TOOL_BIN)/gitleaks:
 	tar -C "$$tmpdir" -xzf "$$tmpdir/gitleaks.tar.gz"; \
 	install -m 0755 "$$tmpdir/gitleaks" "$(TOOL_BIN)/gitleaks"
 
-lint: tools
+lint: tools prepare
 	$(TOOL_BIN)/golangci-lint run --timeout 10m
 
-vuln: tools
+vuln: tools prepare
 	GOVULNCHECK=$(TOOL_BIN)/govulncheck bash scripts/govulncheck.sh source
 
 vuln-binary: tools
@@ -74,12 +77,10 @@ proto: tools
 	$(TOOL_BIN)/buf lint
 	@echo "buf breaking is not run. There is no protobuf baseline yet. See docs/ci.md."
 
-# Prove a single-validator node and a four-validator local testnet.
-# Homes, keyrings, and logs stay under build/devnet and are not committed.
 localnet: build
-	bash scripts/devnet.sh prove
+	bash scripts/localnet.sh
 
-release:
+release: prepare
 	mkdir -p $(BUILD_DIR)/release
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -buildvcs=false \
 		-ldflags "-buildid= $(LD_VERSION)" \
@@ -98,7 +99,7 @@ gcp-binary:
 secrets: tools $(TOOL_BIN)/gitleaks
 	GITLEAKS=$(TOOL_BIN)/gitleaks bash scripts/gitleaks-fixture.sh
 
-licence: tools
+licence: tools prepare
 	bash scripts/check-licence.sh $(TOOL_BIN)/go-licenses
 
 install-hooks:
