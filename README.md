@@ -13,7 +13,8 @@ has no value. Fluentum has never deployed FLUMX as a real token.
 - Release ref: `15b66137f46b87940fcc15bb4da8262b2282eaca` (`15b66137`),
   consensus-identical with the live binary build. To run a node on the
   public testnet, build from this ref as the join guide shows. `main`
-  does not contain the hybrid signing code.
+  contains `crypto/hybrid` and the hybrid post-quantum signing code from
+  `15b66137`, and `main` matches `15b66137` for consensus code.
 
 ## Signing
 
