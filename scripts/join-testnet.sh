@@ -35,7 +35,7 @@ PINNED_SHA256_AMD64="6bce08a2bd97d8e5b1c16673d0df326a787635af25b2f2d69b9b3e9b9ac
 PINNED_SHA256_ARM64="9b7e66884b89a7f407630582c6636e73a002a80c4581bc24c58c6b8093882754"
 
 CHAIN_ID="fluentum-testnet-1"
-CONSENSUS_KEY_ALGO="hybrid_ed25519_ml_dsa_65"
+CONSENSUS_ALGO="hybrid_ed25519_ml_dsa_65"
 GENESIS_URL="https://fluentum.tech/genesis.json"
 GENESIS_SHA256="382f2f8812f71a946eea8846a3b10f6e0f6caf695a11562252571a8d43e74c89"
 SEED_ID="5a1cdecbffe9ea2750a11d7b97426b2ed76f2827"
@@ -201,10 +201,10 @@ create_user() {
 }
 
 init_node() {
-  log "Initialising node home ${NODE_HOME} (consensus key: ${CONSENSUS_KEY_ALGO})"
+  log "Initialising node home ${NODE_HOME} (consensus key: ${CONSENSUS_ALGO})"
   runuser -u "$SVC_USER" -- "$BIN_DEST" init "$MONIKER" \
     --chain-id "$CHAIN_ID" \
-    --consensus-key-algo "$CONSENSUS_KEY_ALGO" \
+    --consensus-key-algo "$CONSENSUS_ALGO" \
     --home "$NODE_HOME" >/dev/null
   install -m 0600 -o "$SVC_USER" -g "$SVC_USER" "${TMP_DIR}/genesis.json" "${NODE_HOME}/config/genesis.json"
 }
@@ -330,7 +330,7 @@ Next steps
    never share it. The file keyring asks for a passphrase.
 
      sudo -u ${SVC_USER} fluentumd keys add validator --home ${NODE_HOME} \\
-       --keyring-backend file --key-type ${CONSENSUS_KEY_ALGO} --coin-type 4400
+       --keyring-backend file --key-type ${CONSENSUS_ALGO} --coin-type 4400
 
    Show the address with:
 
