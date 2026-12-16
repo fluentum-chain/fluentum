@@ -39,9 +39,8 @@ so module default genesis uses that denomination.
 `app/config.go` calls `SetCoinType(4400)` before the SDK config is sealed.
 `fluentumd keys add` takes its `--coin-type` default from that value.
 Local testnet account generation uses `GetFullBIP44Path`, which is
-`m/44'/4400'/0'/0/0`. The legacy full-fundraiser string is a separate
-field. It is set to the same path so `GetFullFundraiserPath` agrees.
-Purpose stays 44.
+`m/44'/4400'/0'/0/0`. Purpose stays 44. Fluentum does not call
+`GetFullFundraiserPath`.
 
 4400 is the requested SLIP-44 coin type. Registration is pending. The
 display denomination stays `flumx` (ticker FLUMX). The ticker becomes FLUM

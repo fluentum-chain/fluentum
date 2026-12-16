@@ -1,8 +1,6 @@
 package app
 
 import (
-	"fmt"
-
 	clienthelpers "cosmossdk.io/client/v2/helpers"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -60,8 +58,6 @@ func init() {
 	cfg.SetBech32PrefixForValidator(Bech32ValidatorAddr, Bech32ValidatorPub)
 	cfg.SetBech32PrefixForConsensusNode(Bech32ConsensusAddr, Bech32ConsensusPub)
 	cfg.SetCoinType(BIP44CoinType)
-	// GetFullFundraiserPath reads a separate string from the coin type.
-	cfg.SetFullFundraiserPath(fmt.Sprintf("m/44'/%d'/0'/0/0", BIP44CoinType)) //nolint:staticcheck // SA1019: keep the stored path equal to CoinType
 	cfg.Seal()
 
 	home, err := clienthelpers.GetNodeHomeDirectory(NodeHomeName)

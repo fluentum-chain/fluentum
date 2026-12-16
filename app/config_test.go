@@ -36,7 +36,4 @@ func TestNamingConstants(t *testing.T) {
 	if cfg.GetFullBIP44Path() != wantPath {
 		t.Fatalf("bip44 path %s", cfg.GetFullBIP44Path())
 	}
-	if cfg.GetFullFundraiserPath() != wantPath {
-		t.Fatalf("fundraiser path %s", cfg.GetFullFundraiserPath())
-	}
 }
