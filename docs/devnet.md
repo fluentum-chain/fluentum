@@ -54,6 +54,12 @@ The script does not print mnemonics, key files, or keyring contents. Account
 addresses and the transaction hash are not secrets. Do not copy a home
 directory into the repository.
 
+`fluentumd keys add` in this script uses the default BIP-44 coin type
+4400. A home created while the default was 118 derived its accounts on
+`m/44'/118'/0'/0/0`. Recreate that home. The same mnemonic derives a
+different address under coin type 4400. See the migration note in
+`docs/adr/0002-naming.md`.
+
 `bash scripts/devnet.sh stop` stops processes recorded in
 `build/devnet/pids`.
 

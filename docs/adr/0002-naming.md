@@ -24,6 +24,8 @@ They are fixed before a node is started.
 | Bech32 consensus public key | `fluvalconspub` |
 | Local chain id | `fluentum-local-1` |
 | Testnet chain id | `fluentum-testnet-1` |
+| BIP-44 coin type | 4400 |
+| Default account path | `m/44'/4400'/0'/0/0` |
 
 The operator and consensus prefixes are the account prefix plus the SDK parts
 `val` + `oper` and `val` + `cons`. Public-key prefixes append `pub`.
@@ -34,11 +36,22 @@ token module.
 Constants live in `app/config.go`. `sdk.DefaultBondDenom` is set to `uflumx`
 so module default genesis uses that denomination.
 
+`app/config.go` calls `SetCoinType(4400)` before the SDK config is sealed.
+`fluentumd keys add` takes its `--coin-type` default from that value.
+Local testnet account generation uses `GetFullBIP44Path`, which is
+`m/44'/4400'/0'/0/0`. Purpose stays 44. Fluentum does not call
+`GetFullFundraiserPath`.
+
+4400 is the requested SLIP-44 coin type. Registration is pending. The
+display denomination stays `flumx` (ticker FLUMX). The ticker becomes FLUM
+once SLIP-44 approves that registration.
+
+The forked SDK constants `CoinType` (118) and `FullFundraiserPath`
+(`m/44'/118'/0'/0/0`) stay as the Cosmos ATOM values. SDK tests assert
+those constants. Fluentum does not change them.
+
 ## Not decided here
 
-- BIP-44 coin type. The SDK default, 118, is left unchanged. This ADR does
-  not register a coin type. A later decision is required before wallet
-  derivation is documented as a Fluentum path.
 - Supply, inflation, fees, and governance parameters. Mint is wired at the
   SDK default so the binary links. That default is not a tokenomics decision.
 - A mainnet chain id. None is reserved by this ADR.
@@ -56,3 +69,38 @@ inflation 0, mint `max_supply` equal to total supply, 10,000,000 FLUMX
 per validator, and a 960,000,000 FLUMX testnet reserve. Those figures are
 a testnet draft, not a mainnet or tokenomics decision in this ADR. See
 `docs/gcp-validators.md`. No mainnet chain id is reserved.
+
+## Later note (16 December 2026)
+
+The 3 December text left the BIP-44 coin type at the SDK default, 118.
+The default is now 4400, as recorded in the decision table above.
+
+### Migration from coin type 118
+
+Testnet account keys created with `fluentumd keys` before this change,
+and without `--coin-type`, were derived on coin type 118. The path was
+`m/44'/118'/0'/0/0` for the first account. The same mnemonic, derived
+again on the new default, uses `m/44'/4400'/0'/0/0` and produces a
+different account address. Balances, delegations, and vesting stay on
+the address that was derived with 118. The new address starts empty.
+
+A key already stored in a keyring is unchanged. This change does not
+rewrite keyring files. Consensus keys (`priv_validator_key.json` and
+`node_key.json`) are not BIP-44 account keys, and this change does not
+alter them.
+
+Operators:
+
+- Leave a stored key in place when that key must keep signing for its
+  current address.
+- Recover a mnemonic that was derived on coin type 118 with
+  `--coin-type 118` when the old address is required.
+- Create or recover a key on the new default with `fluentumd keys add`
+  and no coin-type flag, or with `--coin-type 4400`. Fund that address
+  separately. Testnet tokens have no value.
+- Genesis validator account keys that were created with `--coin-type 4400`
+  already use this path. Recover those with the new default.
+- Recreate local devnet homes under `build/devnet/`. A mnemonic from an
+  older home derives a different address under coin type 4400.
+
+Do not publish mnemonics, keyring files, or consensus key files.

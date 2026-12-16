@@ -8,6 +8,21 @@ import (
 	"testing"
 )
 
+func TestKeysAddCoinTypeDefault(t *testing.T) {
+	root := NewRootCmd()
+	add, _, err := root.Find([]string{"keys", "add"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	flag := add.Flags().Lookup("coin-type")
+	if flag == nil {
+		t.Fatal("coin-type flag missing on keys add")
+	}
+	if flag.DefValue != "4400" {
+		t.Fatalf("coin-type default %q", flag.DefValue)
+	}
+}
+
 func TestKeysAddFileBackend(t *testing.T) {
 	home := t.TempDir()
 	out := addKey(t, home, "file", "operator")

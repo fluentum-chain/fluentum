@@ -45,8 +45,11 @@ master seed. HKDF-SHA-256 expands that seed into the two scheme seeds.
 
 The header is `version || scheme id || flags`. Flags must be zero.
 Another version or scheme id is rejected. Callers use
-`hybrid.Verifier`. The Ed25519 and ML-DSA libraries are called only
-inside `crypto/hybrid`.
+`hybrid.Verifier`. The Ed25519 and ML-DSA libraries are called inside
+`github.com/fluentum-chain/hybrid-pq/sig` v0.1.0. `crypto/hybrid`
+forwards the exported sign, verify, key generation, and parse functions
+to that module. The module is the extracted copy of this scheme, and the
+error values are the same ones this package exports.
 
 Ed25519 signs the prefix `fluentum-hybrid-v1` and a zero byte, then the
 message. ML-DSA-65 signs the message with the context
@@ -125,7 +128,8 @@ previous maximum, and the commit-byte budget moves by the same amount.
 
 - `make prepare` must run before a Go command. `make build` and
   `make test` do that.
-- A new scheme is a new scheme id, a new branch in `crypto/hybrid`, and
-  a review of the consensus oneof if the public key length changes.
+- A new scheme is a new scheme id in `github.com/fluentum-chain/hybrid-pq/sig`,
+  a forwarder update in `crypto/hybrid`, and a review of the consensus
+  oneof if the public key length changes.
 - Switching a running chain to this scheme is a new genesis. See
   `docs/fluentum-testnet-1-genesis.md`.
