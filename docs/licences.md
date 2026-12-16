@@ -23,3 +23,8 @@ licence, added here.
 has no `crypto/mldsa` package, and this module supplies ML-DSA-65. Its
 `LICENSE` file at that tag is the 3-clause BSD licence. That licence is
 permissive and is in the set `make licence` accepts.
+
+`github.com/fluentum-chain/hybrid-pq` v0.1.0 is a direct dependency.
+`crypto/hybrid` forwards signing to its `sig` package. The `LICENSE`
+file at tag `v0.1.0` is Apache-2.0, which `make licence` accepts. The
+module still uses circl for ML-DSA-65.

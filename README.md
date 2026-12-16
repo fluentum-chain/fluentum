@@ -20,7 +20,8 @@ has no value. Fluentum has never deployed FLUMX as a real token.
 
 Transaction signing is hybrid ML-DSA-65 + Ed25519
 (`hybrid_ed25519_ml_dsa_65`). Classical-only accounts are rejected on this
-chain.
+chain. `crypto/hybrid` forwards that scheme to
+`github.com/fluentum-chain/hybrid-pq/sig` v0.1.0.
 
 The node-to-node (p2p) handshake is still classical. A post-quantum
 handshake and pure post-quantum signing are later stages, with no dates.
