@@ -64,8 +64,10 @@ type BaseApp struct {
 	// initialized on creation
 	mu                sync.RWMutex // mu protects concurrent access to name, version, appVersion.
 	logger            log.Logger
-	name              string                      // application name from abci.BlockInfo
-	db                dbm.DB                      // common DB backend
+	name              string    // application name from abci.BlockInfo
+	db                dbm.DB    // common DB backend
+	closeOnce         sync.Once // Close runs once; Pebble panics on a second DB close
+	closeErr          error
 	cms               storetypes.CommitMultiStore // Main (uncached) state
 	qms               storetypes.MultiStore       // Optional alternative multistore for querying only.
 	storeLoader       StoreLoader                 // function to handle store loading, may be overridden with SetStoreLoader()
@@ -1158,7 +1160,16 @@ func (app *BaseApp) StreamingManager() storetypes.StreamingManager {
 }
 
 // Close is called in start cmd to gracefully cleanup resources.
+// A second call is a no-op. Pebble's DB.Close panics when the database
+// is already closed, and shutdown used to call Close twice.
 func (app *BaseApp) Close() error {
+	app.closeOnce.Do(func() {
+		app.closeErr = app.closeResources()
+	})
+	return app.closeErr
+}
+
+func (app *BaseApp) closeResources() error {
 	var errs []error
 
 	// Close app.db (opened by cosmos-sdk/server/start.go call to openDB)
