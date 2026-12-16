@@ -13,7 +13,10 @@ hybrid package.
 - A match whose path is under a prefix in `scripts/signing-allowlist.txt`
   is allowed. The only prefix today is `crypto/hybrid/`.
 - Dependencies are not scanned. The check looks at this repository's Go
-  files, not the module cache.
+  files, not the module cache. The Ed25519 and ML-DSA calls for this
+  scheme live in `github.com/fluentum-chain/hybrid-pq/sig`. That module
+  is outside this scan. `crypto/hybrid/` remains the only allowlisted
+  prefix.
 
 ## Mode
 
