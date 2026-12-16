@@ -1,13 +1,17 @@
 # Later work
 
-These are notes for later stages. Nothing here is implemented.
-
 ## Post-quantum connection handshake
 
-CometBFT still authenticates the peer connection with X25519 and an
-Ed25519 node key. A later stage can replace that handshake with a
-post-quantum key agreement. Votes and transactions stay on the hybrid
-scheme until that work has its own review.
+ADR 0005 specifies a hybrid ML-KEM-768 and X25519 handshake. The
+implementation is `p2p/hybridconn`. It is not called by the live
+transport. CometBFT still authenticates the peer connection with
+X25519 and an Ed25519 node key (`p2p/conn/secret_connection.go`).
+Wiring the new handshake into that path is a later coordinated change:
+the fork is checksum-locked, `peer.go` type-asserts `*SecretConnection`,
+and a hybrid node does not complete a handshake with a classical node.
+There is no downgrade to the classical exchange.
+
+Votes and transactions stay on the hybrid signature scheme.
 
 ## Pure post-quantum signatures
 
