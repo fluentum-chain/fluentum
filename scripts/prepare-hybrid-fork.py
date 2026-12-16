@@ -6,8 +6,9 @@ build/forks/cosmos-sdk. make prepare checks build/forks/SHA256SUMS.
 
 FLUENTUM_REGENERATE_FORKS=1 copies v0.40.0 and v0.55.1 and applies the
 hybrid key patch again. That writes the trees. It does not rewrite the
-checksum file. The patch adds one consensus public key field and three
-hook variables. It does not change the stock key types.
+checksum file. The patch adds one consensus public key field, three
+consensus hook variables, and a simulation-signature hook. It does not
+change the stock key types.
 """
 
 from __future__ import annotations
@@ -318,6 +319,37 @@ def patch_sdk(root: Path) -> None:
         "\t\t\t}\n"
         "\t\t}\n"
         "\t\treturn nil, fmt.Errorf(\"unsupported validator consensus key type %q\", keyType)\n",
+    )
+    basic = root / "x/auth/ante/basic.go"
+    replace_once(
+        basic,
+        "// ConsumeTxSizeGasDecorator will take in parameters and consume gas proportional\n",
+        "// SimulationSignature supplies the signature bytes amino-encoded when pricing\n"
+        "// an incomplete signature. The application sets it for a key whose signature is\n"
+        "// larger than the 64-byte secp256k1 placeholder. A nil function or an empty\n"
+        "// result keeps that placeholder.\n"
+        "var SimulationSignature func(pubkey cryptotypes.PubKey) []byte\n\n"
+        "// ConsumeTxSizeGasDecorator will take in parameters and consume gas proportional\n",
+    )
+    replace_once(
+        basic,
+        "\t\t\t// use stdsignature to mock the size of a full signature\n"
+        "\t\t\tsimSig := legacytx.StdSignature{ //nolint:staticcheck // SA1019: legacytx.StdSignature is deprecated\n"
+        "\t\t\t\tSignature: simSecp256k1Sig[:],\n"
+        "\t\t\t\tPubKey:    pubkey,\n"
+        "\t\t\t}\n",
+        "\t\t\t// use stdsignature to mock the size of a full signature.\n"
+        "\t\t\t// SimulationSignature lets the application price a larger signature.\n"
+        "\t\t\tsignature := simSecp256k1Sig[:]\n"
+        "\t\t\tif SimulationSignature != nil {\n"
+        "\t\t\t\tif sized := SimulationSignature(pubkey); len(sized) > 0 {\n"
+        "\t\t\t\t\tsignature = sized\n"
+        "\t\t\t\t}\n"
+        "\t\t\t}\n"
+        "\t\t\tsimSig := legacytx.StdSignature{ //nolint:staticcheck // SA1019: legacytx.StdSignature is deprecated\n"
+        "\t\t\t\tSignature: signature,\n"
+        "\t\t\t\tPubKey:    pubkey,\n"
+        "\t\t\t}\n",
     )
     (root / "HYBRID_PATCH.txt").write_text(MARKER + "\n", encoding="utf-8")
 

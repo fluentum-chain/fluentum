@@ -75,6 +75,12 @@ func (vmd ValidateMemoDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate
 	return next(ctx, tx, simulate)
 }
 
+// SimulationSignature supplies the signature bytes amino-encoded when pricing
+// an incomplete signature. The application sets it for a key whose signature is
+// larger than the 64-byte secp256k1 placeholder. A nil function or an empty
+// result keeps that placeholder.
+var SimulationSignature func(pubkey cryptotypes.PubKey) []byte
+
 // ConsumeTxSizeGasDecorator will take in parameters and consume gas proportional
 // to the size of tx before calling next AnteHandler. Note, the gas costs will be
 // slightly over estimated due to the fact that any given signing account may need
@@ -134,9 +140,16 @@ func (cgts ConsumeTxSizeGasDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, sim
 				pubkey = acc.GetPubKey()
 			}
 
-			// use stdsignature to mock the size of a full signature
+			// use stdsignature to mock the size of a full signature.
+			// SimulationSignature lets the application price a larger signature.
+			signature := simSecp256k1Sig[:]
+			if SimulationSignature != nil {
+				if sized := SimulationSignature(pubkey); len(sized) > 0 {
+					signature = sized
+				}
+			}
 			simSig := legacytx.StdSignature{ //nolint:staticcheck // SA1019: legacytx.StdSignature is deprecated
-				Signature: simSecp256k1Sig[:],
+				Signature: signature,
 				PubKey:    pubkey,
 			}
 

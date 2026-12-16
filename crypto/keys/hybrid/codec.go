@@ -8,9 +8,10 @@ import (
 )
 
 func init() {
-	// --gas auto simulates the transaction. The auth ante then amino-encodes
-	// the stored account public key with the SDK global codec to price the
-	// signature. That codec is not the application's codec.
+	// legacy.Cdc is intentionally unsealed. --gas auto amino-encodes the
+	// stored account public key with this global codec, which is not the
+	// application's codec, so the hybrid type is registered here after the
+	// SDK's own init.
 	RegisterLegacyAminoCodec(legacy.Cdc)
 }
 
