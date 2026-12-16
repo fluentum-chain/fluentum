@@ -61,8 +61,7 @@ func init() {
 	cfg.SetBech32PrefixForConsensusNode(Bech32ConsensusAddr, Bech32ConsensusPub)
 	cfg.SetCoinType(BIP44CoinType)
 	// GetFullFundraiserPath reads a separate string from the coin type.
-	// Keep that string on the same account path.
-	cfg.SetFullFundraiserPath(fmt.Sprintf("m/44'/%d'/0'/0/0", BIP44CoinType))
+	cfg.SetFullFundraiserPath(fmt.Sprintf("m/44'/%d'/0'/0/0", BIP44CoinType)) //nolint:staticcheck // SA1019: keep the stored path equal to CoinType
 	cfg.Seal()
 
 	home, err := clienthelpers.GetNodeHomeDirectory(NodeHomeName)
