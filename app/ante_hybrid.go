@@ -15,6 +15,22 @@ import (
 	hybridkeys "github.com/fluentum-chain/fluentum/crypto/keys/hybrid"
 )
 
+func init() {
+	// Gas simulation prices an incomplete signature by amino-encoding a
+	// placeholder. The SDK placeholder is 64 bytes, and the default gas
+	// adjustment is 1.0, so a stored hybrid key has to be priced at the
+	// real signature length.
+	ante.SimulationSignature = hybridSimulationSignature
+}
+
+func hybridSimulationSignature(pubkey cryptotypes.PubKey) []byte {
+	key, ok := pubkey.(*hybridkeys.PubKey)
+	if !ok || key == nil || key.Type() != hybrid.KeyType {
+		return nil
+	}
+	return make([]byte, hybrid.SignatureSize)
+}
+
 type hasPublicKeys interface {
 	GetPubKeys() ([]cryptotypes.PubKey, error)
 }
