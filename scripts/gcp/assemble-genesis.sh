@@ -6,8 +6,8 @@ set -euo pipefail
 
 CHAIN_ID=fluentum-testnet-1
 DENOM=uflumx
-# Live testnet amounts (1 flumx = 1_000_000 uflumx):
-# 10,000,000 FLUMX per validator, 960,000,000 FLUMX reserve, 1B total.
+# Live testnet amounts (1 FLUM = 1_000_000 uflumx):
+# 10,000,000 FLUM per validator, 960,000,000 FLUM reserve, 1B total.
 BALANCE="10000000000000${DENOM}"
 RESERVE_BALANCE="960000000000000${DENOM}"
 TOTAL_SUPPLY="1000000000000000"

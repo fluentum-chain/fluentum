@@ -18,9 +18,10 @@ const (
 
 	// AccountAddrPrefix is the bech32 human-readable prefix for accounts.
 	AccountAddrPrefix = "flu"
-	// BaseDenom is the integer base denomination. 1 flumx = 10^6 uflumx.
+	// BaseDenom is the integer base denomination. 1 FLUM = 10^6 uflumx.
+	// The display ticker is FLUM. The display denomination string stays flumx.
 	BaseDenom = "uflumx"
-	// DisplayDenom is the display denomination.
+	// DisplayDenom is the display denomination string. The display ticker is FLUM.
 	DisplayDenom = "flumx"
 	// DenomDecimals is the number of decimal places between DisplayDenom and BaseDenom.
 	DenomDecimals = 6
@@ -31,8 +32,7 @@ const (
 	ChainIDTestnet = "fluentum-testnet-1"
 
 	// BIP44CoinType is the BIP-44 coin type for account HD derivation.
-	// 4400 is the requested SLIP-44 value. Registration is pending.
-	// The ticker becomes FLUM once SLIP-44 approves that registration.
+	// SLIP-44 coin type 4400 is registered as FLUM. The display ticker is FLUM.
 	BIP44CoinType = 4400
 
 	// Bech32 prefixes derived from AccountAddrPrefix with the SDK parts

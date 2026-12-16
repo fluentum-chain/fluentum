@@ -6,8 +6,8 @@ set -euo pipefail
 
 CHAIN_ID=fluentum-testnet-1
 DENOM=uflumx
-# Live testnet amounts: 10,000,000 FLUMX stake and account balance per validator.
-# 1 flumx = 1_000_000 uflumx. Changing these defaults does not affect nodes
+# Live testnet amounts: 10,000,000 FLUM stake and account balance per validator.
+# 1 FLUM = 1_000_000 uflumx. Changing these defaults does not affect nodes
 # that already have a genesis and gentx.
 STAKE="10000000000000${DENOM}"
 BALANCE="10000000000000${DENOM}"
