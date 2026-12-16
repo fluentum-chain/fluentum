@@ -177,6 +177,6 @@ GitHub Actions on the push of this branch is not in this file yet.
 
 - Whether the P2P handshake should move in a later patch, and which KEM.
 - Whether pure ML-DSA-65 and secp256k1 should be deleted from the linked SDK, or left unreachable.
-- Whether account derivation should stop using BIP-32. ADR 0002 still leaves the coin type undecided.
+- Whether account derivation should stop using BIP-32. At the time of this report, ADR 0002 left the coin type undecided. The default is now coin type 4400. See `docs/adr/0002-naming.md`.
 - Whether a later scheme id should be ML-DSA-87, a different classical half, or a signature that does not carry Ed25519.
 - Vote extensions are off. Turning them on needs a run that checks the extension signature, not only the vote.

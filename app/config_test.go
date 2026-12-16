@@ -1,6 +1,10 @@
 package app
 
-import "testing"
+import (
+	"testing"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
+)
 
 func TestNamingConstants(t *testing.T) {
 	if AccountAddrPrefix != "flu" {
@@ -17,5 +21,19 @@ func TestNamingConstants(t *testing.T) {
 	}
 	if ChainIDLocal != "fluentum-local-1" || ChainIDTestnet != "fluentum-testnet-1" {
 		t.Fatalf("chain ids %s %s", ChainIDLocal, ChainIDTestnet)
+	}
+	if BIP44CoinType != 4400 {
+		t.Fatalf("bip44 coin type %d", BIP44CoinType)
+	}
+	cfg := sdk.GetConfig()
+	if cfg.GetCoinType() != BIP44CoinType {
+		t.Fatalf("sealed coin type %d", cfg.GetCoinType())
+	}
+	if cfg.GetPurpose() != 44 {
+		t.Fatalf("bip44 purpose %d", cfg.GetPurpose())
+	}
+	wantPath := "m/44'/4400'/0'/0/0"
+	if cfg.GetFullBIP44Path() != wantPath {
+		t.Fatalf("bip44 path %s", cfg.GetFullBIP44Path())
 	}
 }
