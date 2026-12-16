@@ -3,7 +3,6 @@ package server
 import (
 	"bufio"
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -325,7 +324,9 @@ func startStandAlone(svrCtx *Context, svrCfg serverconfig.Config, clientCtx clie
 		// so we can gracefully stop the ABCI server.
 		<-ctx.Done()
 		svrCtx.Logger.Info("stopping the ABCI server...")
-		return errors.Join(svr.Stop(), app.Close())
+		// Leave the application open. startApp's cleanup closes it once
+		// after the server stops. Pebble panics if DB.Close runs again.
+		return svr.Stop()
 	})
 
 	return g.Wait()
@@ -421,8 +422,9 @@ func startCmtNode(
 	cleanupFn = func() {
 		if tmNode != nil && tmNode.IsRunning() {
 			_ = tmNode.Stop()
-			_ = app.Close()
 		}
+		// Leave the application open. startApp's cleanup closes it once
+		// after this stop. Pebble panics if DB.Close runs again.
 	}
 
 	return tmNode, cleanupFn, nil
@@ -646,6 +648,9 @@ func startApp(svrCtx *Context, appCreator types.AppCreator, opts StartCmdOptions
 			svrCtx.Logger.Error("failed to shutdown telemetry", "error", err)
 		}
 
+		// This is the one application close on the start path. It runs
+		// after the node, or the standalone ABCI server, has stopped.
+		// Pebble panics if DB.Close runs again.
 		if localErr := app.Close(); localErr != nil {
 			svrCtx.Logger.Error(localErr.Error())
 		}

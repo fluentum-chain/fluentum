@@ -141,6 +141,14 @@ share the public testnet id. See `docs/adr/0002-naming.md` and
 | Join guide | https://fluentum.tech/join.html |
 | Public site | https://fluentum.tech |
 
+`scripts/join-testnet.sh` installs a node for this chain. It sets
+`p2p.pex = false`, so the node talks only to the seed until the blocksync
+and seed peer-exchange fix is out. On a host with 3 GiB of RAM or less it
+sets `iavl-cache-size = 50000` and `GOMEMLIMIT=1000MiB`. It refuses to run
+when the node home `/var/lib/fluentum/.fluentum` already exists. A
+non-default `--release-tag` skips the hard-coded binary pin and checks
+only that release's `SHA256SUMS.txt`.
+
 Testnet tokens have no value. Do not commit genesis files, keys, or peer
 lists.
 
