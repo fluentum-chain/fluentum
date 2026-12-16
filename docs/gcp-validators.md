@@ -140,7 +140,7 @@ sudo bash /tmp/install-node.sh install /usr/local/bin/fluentumd
 sudo bash /tmp/init-node.sh --ip INTERNAL_IP --moniker validator-1
 ```
 
-`init-node.sh` defaults to 10,000,000 FLUMX of stake and account balance
+`init-node.sh` defaults to 10,000,000 FLUM of stake and account balance
 per validator, matching the live genesis.
 
 `init-node.sh` prints two lines and nothing else on stdout:
@@ -192,10 +192,10 @@ This writes `gcp-bundle/out/genesis.json` and
 `gcp-bundle/out/persistent_peers.txt`. The same genesis file goes to every
 VM. The peers file is one line, `node_id@ip:26656` for all four.
 
-The script now applies the live genesis parameters: 10,000,000 FLUMX per
-validator, a 960,000,000 FLUMX reserve account (the address is passed
+The script now applies the live genesis parameters: 10,000,000 FLUM per
+validator, a 960,000,000 FLUM reserve account (the address is passed
 in, not stored in this repository), inflation 0, and mint `max_supply`
-equal to the 1,000,000,000 FLUMX total. Do not commit the resulting files.
+equal to the 1,000,000,000 FLUM total. Do not commit the resulting files.
 
 ## 6. Install genesis on each VM
 
@@ -264,22 +264,22 @@ The live `fluentum-testnet-1` genesis uses these figures:
 
 | Item | Value |
 | --- | --- |
-| Total supply | 1,000,000,000 FLUMX (`1000000000000000uflumx`) |
-| Base denomination | `uflumx` (6 decimals, display `flumx`) |
+| Total supply | 1,000,000,000 FLUM (`1000000000000000uflumx`) |
+| Base denomination | `uflumx` (6 decimals, display ticker FLUM, display denomination `flumx`) |
 | Inflation | 0 |
 | Mint `max_supply` | equal to total supply |
-| Each validator | 10,000,000 FLUMX |
-| Testnet reserve | 960,000,000 FLUMX |
+| Each validator | 10,000,000 FLUM |
+| Testnet reserve | 960,000,000 FLUM |
 | Genesis SHA-256 | `1350f8dcfa65a293a1c4d4e0b46900f110d55b78f19a6a1f0e6104ae7292f71d` |
 
 These tokenomics are a draft for the testnet. There is no mainnet, and
-FLUMX has never been deployed as a real token. Testnet tokens have no
-value.
+FLUM has never been deployed as a real token. Testnet tokens have no
+value. SLIP-44 coin type 4400 is registered as FLUM.
 
 ## Faucet funding
 
 The faucet is not in genesis. After the chain is producing blocks, send
-100,000,000 FLUMX (`100000000000000uflumx`) from the reserve account to
+100,000,000 FLUM (`100000000000000uflumx`) from the reserve account to
 the faucet address:
 
 ```bash
@@ -291,7 +291,7 @@ sudo -u fluentum fluentumd tx bank send RESERVE_ACCOUNT FAUCET_ADDRESS \
 ```
 
 Do not publish the reserve or faucet account addresses in this
-repository. The faucet then gives 10 FLUMX per request, limited to one
+repository. The faucet then gives 10 FLUM per request, limited to one
 per address and three per IP per 24 hours. Requests go through
 https://fluentum.tech/faucet.html.
 

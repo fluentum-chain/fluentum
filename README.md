@@ -2,8 +2,8 @@
 
 Status: the public testnet `fluentum-testnet-1` has been live since
 9 December 2026, starting from block 1. It is an early research testnet.
-It can be reset, it is not audited, and there is no mainnet. Test FLUMX
-has no value. Fluentum has never deployed FLUMX as a real token.
+It can be reset, it is not audited, and there is no mainnet. Test FLUM
+has no value. Fluentum has never deployed FLUM as a real token.
 
 - Join guide: https://fluentum.tech/join.html
 - Public RPC and REST: `https://seed.fluentum.tech` (for example [`/status`](https://seed.fluentum.tech/status))
@@ -28,20 +28,18 @@ handshake and pure post-quantum signing are later stages, with no dates.
 
 ## Token and faucet
 
-The token and faucet denom is FLUMX for now (base unit `uflumx`). The
-SLIP-44 registration for coin type 4400 is pending. The ticker becomes
-FLUM once SLIP-44 approves that registration. Test FLUMX comes from the
-faucet at https://fluentum.tech/faucet.html: 10 test FLUMX per request,
-one request per address and one per connection every 24 hours. Test FLUMX
+The display ticker is FLUM (base unit `uflumx`, 1 FLUM = 1,000,000 uflumx).
+SLIP-44 coin type 4400 is registered as FLUM. Test FLUM comes from the
+faucet at https://fluentum.tech/faucet.html: 10 test FLUM per request,
+one request per address and one per connection every 24 hours. Test FLUM
 has no value.
 
 ## Wallet
 
 `fluentumd keys add` derives accounts on BIP-44 coin type 4400 by default
 (`m/44'/4400'/0'/0/0`). `fluentumd tx` signs with the key stored in the
-keyring. 4400 is the requested SLIP-44 coin type. Registration is pending.
-The display denom stays FLUMX until SLIP-44 approves it, at which point
-the ticker becomes FLUM. The genesis validator account keys were created
+keyring. SLIP-44 coin type 4400 is registered as FLUM. The display ticker
+is FLUM. The genesis validator account keys were created
 with `--coin-type 4400`, which matches this default.
 
 A testnet key derived earlier on coin type 118 comes out as a different
@@ -114,10 +112,10 @@ a pull request into `main`. See `docs/ci.md` and `docs/CHECKS.md`.
 | Item | Value |
 | --- | --- |
 | Account prefix | `flu` (`fluvaloper`, `fluvalcons`, and the `pub` forms) |
-| Base denomination | `uflumx` (6 decimals, display denomination `flumx`) |
+| Base denomination | `uflumx` (6 decimals, display ticker FLUM, display denomination `flumx`) |
 | Local chain ids | `fluentum-local-1`, `fluentum-local-4` |
 | Testnet chain id | `fluentum-testnet-1` |
-| BIP-44 coin type | 4400 (`m/44'/4400'/0'/0/0`). Registration is pending; the ticker becomes FLUM once SLIP-44 approves it |
+| BIP-44 coin type | 4400 (`m/44'/4400'/0'/0/0`). SLIP-44 coin type 4400 is registered as FLUM |
 
 The four-validator local network uses `fluentum-local-4` so it does not
 share the public testnet id. See `docs/adr/0002-naming.md` and
@@ -135,7 +133,7 @@ share the public testnet id. See `docs/adr/0002-naming.md` and
 | Release ref | `15b66137`, consensus-identical with the live binary build |
 | Consensus | CometBFT v0.40.0 |
 | Application | Cosmos SDK v0.55.1 (binary `fluentumd`) |
-| Token | Test FLUMX, base unit `uflumx` (1 FLUMX = 1,000,000 uflumx). No value. |
+| Token | Test FLUM, base unit `uflumx` (1 FLUM = 1,000,000 uflumx). No value. |
 | Faucet | https://fluentum.tech/faucet.html |
 | Genesis SHA-256 | `382f2f8812f71a946eea8846a3b10f6e0f6caf695a11562252571a8d43e74c89` |
 | Public RPC / REST | `https://seed.fluentum.tech` (for example [`/status`](https://seed.fluentum.tech/status)) |

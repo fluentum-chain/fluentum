@@ -333,9 +333,10 @@ Next steps
      curl -s http://127.0.0.1:26657/status | jq .result.sync_info.catching_up
 
 2. Create an operator key ON THIS HOST. Account derivation defaults to
-   coin type 4400 (m/44'/4400'/0'/0/0). The flag below sets that path
-   explicitly. Write the mnemonic down offline and never share it. The
-   file keyring asks for a passphrase.
+   coin type 4400 (m/44'/4400'/0'/0/0). SLIP-44 coin type 4400 is
+   registered as FLUM. The display ticker is FLUM. The flag below sets
+   that path explicitly. Write the mnemonic down offline and never share
+   it. The file keyring asks for a passphrase.
 
      sudo -u ${SVC_USER} fluentumd keys add validator --home ${NODE_HOME} \\
        --keyring-backend file --key-type ${CONSENSUS_ALGO} --coin-type 4400
@@ -344,7 +345,7 @@ Next steps
 
      sudo -u ${SVC_USER} fluentumd keys show validator --address --home ${NODE_HOME} --keyring-backend file
 
-3. Paste the flu1... address into the faucet to get test FLUMX:
+3. Paste the flu1... address into the faucet to get test FLUM:
 
      https://fluentum.tech/faucet.html
 

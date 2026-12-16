@@ -27,8 +27,10 @@ The gentx is a signed transaction. It is not a copy of the key files.
 
 ## Defaults
 
-The base denomination is `uflumx`. The display denomination is `flumx`.
-There are 6 decimal places between them, so 1 flumx is 1000000 uflumx.
+The base denomination is `uflumx`. The display denomination string is `flumx`.
+The display ticker is FLUM. SLIP-44 coin type 4400 is registered as FLUM.
+There are 6 decimal places between the display unit and the base unit, so
+1 FLUM is 1000000 uflumx.
 
 Genesis balances, in uflumx:
 

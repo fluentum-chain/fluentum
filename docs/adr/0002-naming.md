@@ -12,10 +12,10 @@ They are fixed before a node is started.
 
 | Item | Value |
 | --- | --- |
-| Token display name | FLUMX |
+| Token display name | FLUM |
 | Display denomination | `flumx` |
 | Base denomination | `uflumx` |
-| Decimals | 6 (`1 flumx = 1_000_000 uflumx`) |
+| Decimals | 6 (`1 FLUM = 1_000_000 uflumx`) |
 | Bech32 account prefix | `flu` |
 | Bech32 account public key | `flupub` |
 | Bech32 validator operator | `fluvaloper` |
@@ -42,9 +42,11 @@ Local testnet account generation uses `GetFullBIP44Path`, which is
 `m/44'/4400'/0'/0/0`. Purpose stays 44. Fluentum does not call
 `GetFullFundraiserPath`.
 
-4400 is the requested SLIP-44 coin type. Registration is pending. The
-display denomination stays `flumx` (ticker FLUMX). The ticker becomes FLUM
-once SLIP-44 approves that registration.
+SLIP-44 coin type 4400 is registered as FLUM. The display ticker is FLUM.
+The display denomination string stays `flumx`. The base denomination stays
+`uflumx` (1 FLUM = 1_000_000 uflumx). satoshilabs/slips pull request 2119,
+"slip-0044: Add Fluentum (FLUM)", was merged on 16 December 2026. The
+slip-0044 row is `4400 | FLUM | Fluentum`.
 
 The forked SDK constants `CoinType` (118) and `FullFundraiserPath`
 (`m/44'/118'/0'/0/0`) stay as the Cosmos ATOM values. SDK tests assert
@@ -64,9 +66,9 @@ file exists is a new chain. Phase 0 did not create a genesis file.
 ## Later note (3 December 2026)
 
 A genesis file now exists for `fluentum-testnet-1`. It is not committed
-to this repository. That genesis sets a 1,000,000,000 FLUMX total supply,
-inflation 0, mint `max_supply` equal to total supply, 10,000,000 FLUMX
-per validator, and a 960,000,000 FLUMX testnet reserve. Those figures are
+to this repository. That genesis sets a 1,000,000,000 FLUM total supply,
+inflation 0, mint `max_supply` equal to total supply, 10,000,000 FLUM
+per validator, and a 960,000,000 FLUM testnet reserve. Those figures are
 a testnet draft, not a mainnet or tokenomics decision in this ADR. See
 `docs/gcp-validators.md`. No mainnet chain id is reserved.
 
@@ -104,3 +106,11 @@ Operators:
   older home derives a different address under coin type 4400.
 
 Do not publish mnemonics, keyring files, or consensus key files.
+
+## Later note (16 December 2026, display ticker)
+
+satoshilabs/slips pull request 2119 registered SLIP-44 coin type 4400 as
+FLUM. The display ticker is FLUM. The base denomination stays `uflumx`
+and the display denomination string stays `flumx` (1 FLUM = 1_000_000
+uflumx). Genesis, chain parameters, and signing stay as they are.
+There is no mainnet, and test tokens have no value.
