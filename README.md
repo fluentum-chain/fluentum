@@ -28,23 +28,29 @@ handshake and pure post-quantum signing are later stages, with no dates.
 
 ## Token and faucet
 
-The token and faucet denom is FLUMX for now (base unit `uflumx`); the
-SLIP-44 registration for FLUM is pending. Test FLUMX comes from the
+The token and faucet denom is FLUMX for now (base unit `uflumx`). The
+SLIP-44 registration for coin type 4400 is pending. The ticker becomes
+FLUM once SLIP-44 approves that registration. Test FLUMX comes from the
 faucet at https://fluentum.tech/faucet.html: 10 test FLUMX per request,
 one request per address and one per connection every 24 hours. Test FLUMX
 has no value.
 
 ## Wallet
 
-The CLI wallet (`fluentumd keys` and `fluentumd tx`) uses coin type 118 by
-default today, and moving the default to 4400 is planned. The genesis
-validator keys were created with `--coin-type 4400`. Joiners who want the
-same address after the switch should pass `--coin-type 4400` now. A
-mnemonic would derive different addresses after that move, so treat
-testnet keys as disposable.
+`fluentumd keys add` derives accounts on BIP-44 coin type 4400 by default
+(`m/44'/4400'/0'/0/0`). `fluentumd tx` signs with the key stored in the
+keyring. 4400 is the requested SLIP-44 coin type. Registration is pending.
+The display denom stays FLUMX until SLIP-44 approves it, at which point
+the ticker becomes FLUM. The genesis validator account keys were created
+with `--coin-type 4400`, which matches this default.
+
+A testnet key derived earlier on coin type 118 comes out as a different
+address from the same mnemonic. A key already stored in a keyring is
+unchanged. Recover that mnemonic with `--coin-type 118` when the old
+address is required. The migration note is in `docs/adr/0002-naming.md`.
 
 ```bash
-fluentumd keys add mykey --key-type hybrid_ed25519_ml_dsa_65 --coin-type 4400
+fluentumd keys add mykey --key-type hybrid_ed25519_ml_dsa_65
 fluentumd keys show mykey --address
 ```
 
@@ -111,6 +117,7 @@ a pull request into `main`. See `docs/ci.md` and `docs/CHECKS.md`.
 | Base denomination | `uflumx` (6 decimals, display denomination `flumx`) |
 | Local chain ids | `fluentum-local-1`, `fluentum-local-4` |
 | Testnet chain id | `fluentum-testnet-1` |
+| BIP-44 coin type | 4400 (`m/44'/4400'/0'/0/0`). Registration is pending; the ticker becomes FLUM once SLIP-44 approves it |
 
 The four-validator local network uses `fluentum-local-4` so it does not
 share the public testnet id. See `docs/adr/0002-naming.md` and
@@ -134,6 +141,14 @@ share the public testnet id. See `docs/adr/0002-naming.md` and
 | Public RPC / REST | `https://seed.fluentum.tech` (for example [`/status`](https://seed.fluentum.tech/status)) |
 | Join guide | https://fluentum.tech/join.html |
 | Public site | https://fluentum.tech |
+
+`scripts/join-testnet.sh` installs a node for this chain. It sets
+`p2p.pex = false`, so the node talks only to the seed until the blocksync
+and seed peer-exchange fix is out. On a host with 3 GiB of RAM or less it
+sets `iavl-cache-size = 50000` and `GOMEMLIMIT=1000MiB`. It refuses to run
+when the node home `/var/lib/fluentum/.fluentum` already exists. A
+non-default `--release-tag` skips the hard-coded binary pin and checks
+only that release's `SHA256SUMS.txt`.
 
 Testnet tokens have no value. Do not commit genesis files, keys, or peer
 lists.

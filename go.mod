@@ -299,7 +299,7 @@ require (
 	go.yaml.in/yaml/v2 v2.4.4 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/arch v0.26.0 // indirect
-	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/crypto v0.60.0
 	golang.org/x/crypto/openpgp v0.1.0-deprecated // indirect
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect
 	golang.org/x/mod v0.42.0 // indirect
@@ -335,7 +335,6 @@ require (
 // three hook variables. scripts/prepare-hybrid-fork.py checks
 // build/forks/SHA256SUMS. A local replace is not recorded in go.sum.
 replace (
-
 	// The CLI key store uses the Cosmos keyring, the same pin as the SDK.
 	github.com/99designs/keyring => github.com/cosmos/keyring v1.2.0
 	github.com/cometbft/cometbft => ./build/forks/cometbft

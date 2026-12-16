@@ -26,11 +26,13 @@ set -euo pipefail
 
 # ---- pinned values -----------------------------------------------------------
 # The release tag the binaries are downloaded from. Override with --release-tag
-# or FLUENTUM_RELEASE_TAG. Binaries are built from commit 468f5a9be9b5.
+# or FLUENTUM_RELEASE_TAG. The default tag's binaries are built from commit
+# 468f5a9be9b5. A non-default tag skips the hard-coded binary pin below and
+# is checked only against that release's SHA256SUMS.txt.
 DEFAULT_RELEASE_TAG="testnet-1"
 RELEASE_BASE_URL="https://github.com/fluentum-chain/fluentum/releases/download"
-# sha256 of the binaries in the default release tag. These are checked in
-# addition to SHA256SUMS.txt, and only when the default tag is used.
+# sha256 of the binaries in the default release tag. Checked in addition to
+# SHA256SUMS.txt. A non-default --release-tag skips this pin.
 PINNED_SHA256_AMD64="6bce08a2bd97d8e5b1c16673d0df326a787635af25b2f2d69b9b3e9b9acbdaf3"
 PINNED_SHA256_ARM64="9b7e66884b89a7f407630582c6636e73a002a80c4581bc24c58c6b8093882754"
 
@@ -72,7 +74,9 @@ Install and start a ${CHAIN_ID} node. Run as root (for example with sudo).
 Options:
   -m, --moniker NAME     Node name, 1-64 characters: letters, digits, . _ -
   -t, --release-tag TAG  Release to download the binary from
-                         (default: ${DEFAULT_RELEASE_TAG}, or \$FLUENTUM_RELEASE_TAG)
+                         (default: ${DEFAULT_RELEASE_TAG}, or \$FLUENTUM_RELEASE_TAG).
+                         A non-default tag skips the hard-coded binary pin
+                         and is checked only against that release's SHA256SUMS.txt.
   -h, --help             Show this help
 
 Files written:
@@ -139,7 +143,9 @@ detect_arch() {
 }
 
 refuse_existing_node() {
-  if [[ -e "${NODE_HOME}/config/priv_validator_key.json" || -e "${NODE_HOME}/config/config.toml" ]]; then
+  # Any existing path is a node home, including a partial directory that
+  # does not yet have config.toml or the consensus key.
+  if [[ -e "$NODE_HOME" || -L "$NODE_HOME" ]]; then
     die "a node home already exists at ${NODE_HOME}; refusing to overwrite it. Move it away on purpose if you want a fresh node."
   fi
 }
@@ -326,8 +332,10 @@ Next steps
 
      curl -s http://127.0.0.1:26657/status | jq .result.sync_info.catching_up
 
-2. Create an operator key ON THIS HOST. Write the mnemonic down offline and
-   never share it. The file keyring asks for a passphrase.
+2. Create an operator key ON THIS HOST. Account derivation defaults to
+   coin type 4400 (m/44'/4400'/0'/0/0). The flag below sets that path
+   explicitly. Write the mnemonic down offline and never share it. The
+   file keyring asks for a passphrase.
 
      sudo -u ${SVC_USER} fluentumd keys add validator --home ${NODE_HOME} \\
        --keyring-backend file --key-type ${CONSENSUS_ALGO} --coin-type 4400
