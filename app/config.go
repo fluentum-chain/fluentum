@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+
 	clienthelpers "cosmossdk.io/client/v2/helpers"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -30,6 +32,11 @@ const (
 	// ChainIDTestnet is the chain id of the live private testnet.
 	ChainIDTestnet = "fluentum-testnet-1"
 
+	// BIP44CoinType is the BIP-44 coin type for account HD derivation.
+	// 4400 is the requested SLIP-44 value. Registration is pending.
+	// The ticker becomes FLUM once SLIP-44 approves that registration.
+	BIP44CoinType = 4400
+
 	// Bech32 prefixes derived from AccountAddrPrefix with the SDK parts
 	// pub, val, oper, and cons.
 	Bech32AccountAddr   = AccountAddrPrefix
@@ -52,6 +59,10 @@ func init() {
 	cfg.SetBech32PrefixForAccount(Bech32AccountAddr, Bech32AccountPub)
 	cfg.SetBech32PrefixForValidator(Bech32ValidatorAddr, Bech32ValidatorPub)
 	cfg.SetBech32PrefixForConsensusNode(Bech32ConsensusAddr, Bech32ConsensusPub)
+	cfg.SetCoinType(BIP44CoinType)
+	// GetFullFundraiserPath reads a separate string from the coin type.
+	// Keep that string on the same account path.
+	cfg.SetFullFundraiserPath(fmt.Sprintf("m/44'/%d'/0'/0/0", BIP44CoinType))
 	cfg.Seal()
 
 	home, err := clienthelpers.GetNodeHomeDirectory(NodeHomeName)
