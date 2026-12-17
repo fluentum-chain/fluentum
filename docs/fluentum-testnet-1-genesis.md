@@ -3,8 +3,14 @@
 This is a plan. It does not start a node, contact a running chain, or
 move a key file. The chain id is `fluentum-testnet-1`.
 
-The set is four validator VMs and one full-node VM. Each VM keeps its
-own `priv_validator_key.json`, `node_key.json`, and keyring. Those files
+The live set is six validators: four team validators (val-1, val-2,
+val-3, and val-4) and two remote validators (eu-west and us-west).
+The seed sentry is `fluentum-seed-sg`. The full node is
+`fluentum-web`. The original genesis assembly below was written for
+the four team validator VMs. The two remote validators, the seed, and
+the web full node are part of the running chain. Each validator VM
+keeps its own `priv_validator_key.json`, `node_key.json`, and keyring.
+Those files
 are never copied off the VM, before this restart or after it. A backup
 is an in-VM snapshot of that VM's state and config. The keys stay on
 that host.
@@ -77,7 +83,8 @@ starts only when the new node unit is up.
 ## Genesis assembly
 
 8. One working directory, with no keyring and no node keys, receives the
-   four validator addresses and the faucet address. Run
+   six validator addresses and the faucet address. The six are val-1
+   through val-4, eu-west, and us-west. Run
    `genesis add-genesis-account` in that directory only. The faucet
    balance is `1000000000000uflumx`. Each validator balance is
    `2000000000000uflumx`. This directory must not contain a
@@ -94,17 +101,19 @@ starts only when the new node unit is up.
     `priv_validator_key.json` and `node_key.json` into the home it is
     given, so that home must already be validator 1's home from step 4.
     Copy the gentx files into that home, collect them, and copy only the
-    resulting `genesis.json` back out. Check that it has four validators
-    and that each consensus public key type is
+    resulting `genesis.json` back out. The live chain has six
+    validators: val-1 through val-4, eu-west, and us-west. Check that
+    the file has those six and that each consensus public key type is
     `/fluentum.crypto.hybrid.v1.PubKey`.
-12. Distribute that final `genesis.json` to the four validator VMs and
-    the full node. Again, only that file.
+12. Distribute that final `genesis.json` to the six validator hosts,
+    the seed sentry `fluentum-seed-sg`, and the full node
+    `fluentum-web`. Again, only that file.
 
 ## Start and checks
 
-13. Start `fluentumd.service` on the four validators and the full node
-    together. Start `fluentum-faucet.service` after the node unit it
-    depends on is up.
+13. Start `fluentumd.service` on the six validators, the seed sentry,
+    and `fluentum-web` together. Start `fluentum-faucet.service` after
+    the node unit it depends on is up.
 14. Checks, all of which must pass before the restart is called done:
     - The full node reaches the same height as the validators.
     - A committed block's previous-commit signatures decode as hybrid
