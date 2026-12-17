@@ -286,7 +286,10 @@ The live `fluentum-testnet-1` genesis uses these figures:
 
 These tokenomics are a draft for the testnet. There is no mainnet, and
 FLUM has never been deployed as a real token. Testnet tokens have no
-value. SLIP-44 coin type 4400 is registered as FLUM.
+value. SLIP-44 coin type 4400 is registered as FLUM. New account keys
+from `fluentumd keys add` use coin type 118. A key already stored on a
+validator, including one derived with `--coin-type 4400`, is not
+re-derived. See `docs/secp256k1-account-rollout.md`.
 
 ## Faucet funding
 

@@ -17,6 +17,7 @@ import (
 	"github.com/cosmos/cosmos-sdk/baseapp"
 
 	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
+	sdked "github.com/cosmos/cosmos-sdk/crypto/keys/ed25519"
 	sdksecp "github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -142,49 +143,67 @@ func initAndCommit(t *testing.T, application *FluentumApp, appState []byte) {
 	}
 }
 
-func TestValidateGenesisRejectsClassicalAccount(t *testing.T) {
+func TestValidateGenesisAcceptsSecp256k1AndHybrid(t *testing.T) {
 	application := newTestApp()
 	priv, err := hybridkeys.Generate()
 	if err != nil {
 		t.Fatal(err)
 	}
 	addr := sdk.AccAddress(priv.PubKey().Address())
-	var state map[string]json.RawMessage
-	if err := json.Unmarshal(fundedGenesis(t, application, addr, sdksecp.GenPrivKey().PubKey()), &state); err != nil {
+	for _, pub := range []cryptotypes.PubKey{sdksecp.GenPrivKey().PubKey(), priv.PubKey()} {
+		var state map[string]json.RawMessage
+		if err := json.Unmarshal(fundedGenesis(t, application, addr, pub), &state); err != nil {
+			t.Fatal(err)
+		}
+		if err := ValidateGenesisAccounts(application.AppCodec(), state); err != nil {
+			t.Fatalf("account key %s rejected: %v", pub.Type(), err)
+		}
+	}
+	var rejected map[string]json.RawMessage
+	ed := sdked.GenPrivKey().PubKey()
+	if err := json.Unmarshal(fundedGenesis(t, application, sdk.AccAddress(ed.Address()), ed), &rejected); err != nil {
 		t.Fatal(err)
 	}
-	err = ValidateGenesisAccounts(application.AppCodec(), state)
-	if err == nil || !strings.Contains(err.Error(), hybrid.KeyType) {
-		t.Fatalf("classical genesis account accepted: %v", err)
+	err = ValidateGenesisAccounts(application.AppCodec(), rejected)
+	if err == nil || !strings.Contains(err.Error(), "not an account key") {
+		t.Fatalf("ed25519 genesis account accepted: %v", err)
 	}
-	var hybridState map[string]json.RawMessage
-	if err := json.Unmarshal(fundedGenesis(t, application, addr, priv.PubKey()), &hybridState); err != nil {
-		t.Fatal(err)
-	}
-	if err := ValidateGenesisAccounts(application.AppCodec(), hybridState); err != nil {
+}
+
+func TestGenesisAcceptsSecp256k1Account(t *testing.T) {
+	application := newTestApp()
+	priv := sdksecp.GenPrivKey()
+	addr := sdk.AccAddress(priv.PubKey().Address())
+	state := fundedGenesis(t, application, addr, priv.PubKey())
+	params := cmttypes.DefaultConsensusParams()
+	params.Validator.PubKeyTypes = []string{hybrid.KeyType}
+	consensus := params.ToProto()
+	if _, err := application.InitChain(&abci.RequestInitChain{
+		Time:            time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC),
+		ChainId:         ChainIDLocal,
+		ConsensusParams: &consensus,
+		AppStateBytes:   state,
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestGenesisRejectsClassicalAccount(t *testing.T) {
+func TestGenesisRejectsEd25519Account(t *testing.T) {
 	application := newTestApp()
-	priv, err := hybridkeys.Generate()
-	if err != nil {
-		t.Fatal(err)
-	}
+	priv := sdked.GenPrivKey()
 	addr := sdk.AccAddress(priv.PubKey().Address())
-	state := fundedGenesis(t, application, addr, sdksecp.GenPrivKey().PubKey())
+	state := fundedGenesis(t, application, addr, priv.PubKey())
 	params := cmttypes.DefaultConsensusParams()
 	params.Validator.PubKeyTypes = []string{hybrid.KeyType}
 	consensus := params.ToProto()
-	_, err = application.InitChain(&abci.RequestInitChain{
+	_, err := application.InitChain(&abci.RequestInitChain{
 		Time:            time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC),
 		ChainId:         ChainIDLocal,
 		ConsensusParams: &consensus,
 		AppStateBytes:   state,
 	})
-	if err == nil || !strings.Contains(err.Error(), hybrid.KeyType) {
-		t.Fatalf("classical genesis account accepted: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "not an account key") {
+		t.Fatalf("ed25519 genesis account accepted: %v", err)
 	}
 }
 

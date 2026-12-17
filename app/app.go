@@ -507,7 +507,7 @@ func (app *FluentumApp) setAnteHandler(txConfig client.TxConfig) {
 		panic(fmt.Errorf("ante handler: %w", err))
 	}
 	handler := func(ctx sdk.Context, tx sdk.Tx, simulate bool) (sdk.Context, error) {
-		return (hybridPubKeyDecorator{ak: app.AccountKeeper}).AnteHandle(ctx, tx, simulate, inner)
+		return (accountPubKeyDecorator{ak: app.AccountKeeper}).AnteHandle(ctx, tx, simulate, inner)
 	}
 	app.anteHandler = handler
 	app.SetAnteHandler(handler)

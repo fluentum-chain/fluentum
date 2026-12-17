@@ -3,6 +3,13 @@
 This is a plan. It does not start a node, contact a running chain, or
 move a key file. The chain id is `fluentum-testnet-1`.
 
+The genesis accounts created by this plan are hybrid. They stay valid.
+A later binary also accepts secp256k1 account signatures. That change
+does not regenerate this genesis. See
+`docs/adr/0007-secp256k1-accounts.md` and
+`docs/secp256k1-account-rollout.md`. Step 14's classical-transaction
+check applied to the hybrid-only binary, which rejected secp256k1.
+
 The live set is six validators: four team validators (val-1, val-2,
 val-3, and val-4) and two remote validators (eu-west and us-west).
 The seed sentry is `fluentum-seed-sg`. The full node is

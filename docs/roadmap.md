@@ -9,11 +9,14 @@ says `hybrid-preferred` or `hybrid-required`. Preferred still connects
 to a classical peer. Required refuses one. The node id stays the
 Ed25519 node key. The rollout order is `docs/p2p-handshake-rollout.md`.
 
-Votes and transactions stay on the hybrid signature scheme.
+Votes stay on the hybrid signature scheme. Account transactions
+accept secp256k1 by default and the hybrid scheme as an opt-in. See
+`docs/adr/0007-secp256k1-accounts.md`.
 
 ## Pure post-quantum signatures
 
-The account and consensus scheme is ML-DSA-65 together with Ed25519.
+Consensus signatures are ML-DSA-65 together with Ed25519. Account
+signatures are secp256k1 unless the account key was created as hybrid.
 A later stage can move to a pure post-quantum signature, under a new
-scheme id. The pure ML-DSA-65 and secp256k1 key types stay in the
-linked libraries until that stage chooses what to do with them.
+scheme id. That stage is not this one. The node identity is still
+Ed25519, and the P2P hybrid handshake is encrypted transport only.
