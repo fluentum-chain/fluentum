@@ -28,4 +28,14 @@ var (
 	// ErrClassicalPeer means hybrid-required saw a peer that offered
 	// only the classical X25519 handshake.
 	ErrClassicalPeer = errors.New("hybridconn: peer offered only the classical handshake")
+
+	// ErrModeMismatch means one side continued with the hybrid
+	// ciphertext and the other side continued with the classical
+	// handshake. A one-way removal of the encapsulation key does this.
+	ErrModeMismatch = errors.New("hybridconn: handshake mode mismatch")
 )
+
+// errUnexpectedFrameLength is the frame-size failure inside a record
+// exchange. Negotiate turns it into ErrModeMismatch. The pure hybrid
+// handshake still reports ErrFormat.
+var errUnexpectedFrameLength = errors.New("hybridconn: unexpected frame length")

@@ -6,9 +6,11 @@
 ## Context
 
 ADR 0005 implemented `p2p/hybridconn` and left the live transport on
-`MakeSecretConnection`. A six-validator network cannot switch every node
-in one step. An upgraded binary has to keep speaking to a node that has
-not been restarted with the new mode.
+`MakeSecretConnection`. The network is four team validators (val-1,
+val-2, val-3, and val-4), two remote validators (eu-west and us-west),
+and a seed sentry. It cannot switch every node in one step. An upgraded
+binary has to keep speaking to a node that has not been restarted with
+the new mode.
 
 The node id is the hash of the Ed25519 node key. `persistent_peers` and
 `seeds` stay `id@host:port`. This ADR does not change consensus
@@ -56,8 +58,10 @@ post-quantum confidentiality of that connection, not authentication.
 
 Deleting field 2 in only one direction does not produce a classical
 session. The side that still sees an encapsulation key continues with
-ML-KEM, the other side expects the classical authentication record, and
-the handshake fails.
+ML-KEM and then reads the other side's classical authentication record.
+That record is not a hybrid ciphertext, so the handshake returns
+`ErrModeMismatch` and closes. The side that lost field 2 does not
+complete the classical handshake either.
 
 `hybrid-required` does not have this fallback. A missing encapsulation
 key is a failed handshake. A downgrade attacker cannot force that node
@@ -75,5 +79,11 @@ of the peer.
 - Operators add one line to `config.toml`. Nodes already running keep
   classical behaviour until that line is set and the process is restarted.
 - `hybrid-required` is the mode that refuses a downgrade. It partitions
-  a node from any peer still on `classical`.
+  a node from any peer still on `classical`. Once every node is on
+  `hybrid-required`, a new classical node, including a new sentry, is
+  cut off until it offers the hybrid handshake.
+- `FLUENTUM_REGENERATE_FORKS=1` copies CometBFT v0.40.0 and applies the
+  consensus-key patch only. It does not replay the handshake wiring in
+  the committed fork. Do not regenerate until the script applies that
+  wiring, or `build/forks/SHA256SUMS` will not match.
 - The rollout order is `docs/p2p-handshake-rollout.md`.

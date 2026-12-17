@@ -5,6 +5,7 @@ import (
 	"crypto/mlkem"
 	crand "crypto/rand"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -65,6 +66,7 @@ func negotiate(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey, mode string) 
 	if err != nil {
 		return nil, nil, "", err
 	}
+	defer clear(xPriv[:])
 	dk, err := mlkem.GenerateKey768()
 	if err != nil {
 		return nil, nil, "", err
@@ -103,6 +105,9 @@ func negotiate(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey, mode string) 
 	}
 	remoteCT, err := exchangeFrame(conn, ctMsg)
 	if err != nil {
+		if errors.Is(err, errUnexpectedFrameLength) {
+			return nil, nil, "", fmt.Errorf("%w: the peer continued with the classical handshake", ErrModeMismatch)
+		}
 		return nil, nil, "", err
 	}
 	if err := s.acceptCiphertext(remoteCT); err != nil {

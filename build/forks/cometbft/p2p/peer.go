@@ -88,7 +88,11 @@ func (pc peerConn) ID() ID {
 	if !ok {
 		panic(fmt.Sprintf("connection %T has no authenticated node key", pc.conn))
 	}
-	return PubKeyToID(keyed.RemotePubKey())
+	pub := keyed.RemotePubKey()
+	if pub == nil {
+		panic(fmt.Sprintf("connection %T has a nil node key", pc.conn))
+	}
+	return PubKeyToID(pub)
 }
 
 // HandshakeName reports which handshake authenticated this connection.

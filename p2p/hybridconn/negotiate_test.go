@@ -2,6 +2,7 @@ package hybridconn
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
 	"testing"
@@ -130,6 +131,65 @@ func TestRequiredRefusesClassical(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("classical peer did not fail")
 	}
+}
+
+func TestOneWayStripReportsModeMismatch(t *testing.T) {
+	left, right := netPipe(t)
+	errc := make(chan error, 1)
+	go func() {
+		_, _, _, err := Negotiate(&stripFirstEncapsulationKey{ReadWriteCloser: left}, ed25519.GenPrivKey(), ModePreferred)
+		errc <- err
+	}()
+	_, _, _, err := Negotiate(right, ed25519.GenPrivKey(), ModePreferred)
+	if err == nil {
+		t.Fatal("peer completed after a one-way strip")
+	}
+	stripped := <-errc
+	if !errors.Is(stripped, ErrModeMismatch) {
+		t.Fatalf("side that still saw the encapsulation key: %v", stripped)
+	}
+	if stringsContainsFrameLength(stripped) {
+		t.Fatalf("mode mismatch still reports a frame length: %v", stripped)
+	}
+}
+
+func stringsContainsFrameLength(err error) bool {
+	return err != nil && bytes.Contains([]byte(err.Error()), []byte("frame length"))
+}
+
+type stripFirstEncapsulationKey struct {
+	io.ReadWriteCloser
+	writes int
+}
+
+func (s *stripFirstEncapsulationKey) Write(p []byte) (int, error) {
+	s.writes++
+	if s.writes == 1 {
+		if stripped, ok := stripEncapsulationKey(p); ok {
+			if _, err := s.ReadWriteCloser.Write(stripped); err != nil {
+				return 0, err
+			}
+			return len(p), nil
+		}
+	}
+	return s.ReadWriteCloser.Write(p)
+}
+
+func stripEncapsulationKey(frame []byte) ([]byte, bool) {
+	length, n := binary.Uvarint(frame)
+	if n <= 0 || n > len(frame) || length > uint64(len(frame)-n) { //nolint:gosec // G115: n is a varint prefix of this test frame
+		return nil, false
+	}
+	body := frame[n : n+int(length)] //nolint:gosec // G115: length was bounded by the remaining frame
+	xPub, ek, err := parseProtoOffer(body)
+	if err != nil || len(ek) == 0 {
+		return nil, false
+	}
+	payload := encodeProtoOffer(&xPub, nil)
+	var prefix [binary.MaxVarintLen64]byte
+	pn := binary.PutUvarint(prefix[:], uint64(len(payload)))
+	out := append(append([]byte{}, prefix[:pn]...), payload...)
+	return out, true
 }
 
 func TestNegotiatedTamperedTranscriptFails(t *testing.T) {
