@@ -1,0 +1,28 @@
+package p2p
+
+import (
+	"net"
+
+	"github.com/cometbft/cometbft/crypto"
+)
+
+// NegotiateHandshake, when set, runs the configured hybrid handshake.
+// The mode is "hybrid-preferred" or "hybrid-required".
+//
+// The returned connection must implement RemotePubKey() crypto.PubKey
+// and should implement HandshakeName() string. A nil hook with a
+// hybrid mode fails the connection. The classical mode does not call
+// this hook.
+//
+// The privval socket does not use this hook.
+var NegotiateHandshake func(conn net.Conn, priv crypto.PrivKey, mode string) (net.Conn, crypto.PubKey, string, error)
+
+// PeerHandshakeName returns "classical" or "hybrid" when the peer's
+// connection reports it.
+func PeerHandshakeName(peer Peer) string {
+	named, ok := peer.(interface{ HandshakeName() string })
+	if !ok {
+		return ""
+	}
+	return named.HandshakeName()
+}

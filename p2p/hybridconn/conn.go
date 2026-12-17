@@ -86,6 +86,9 @@ func newConn(raw io.ReadWriteCloser, recvKey, sendKey []byte) (*Conn, error) {
 	}, nil
 }
 
+// HandshakeName reports the hybrid ML-KEM-768 and X25519 handshake.
+func (c *Conn) HandshakeName() string { return "hybrid" }
+
 // RemotePubKey returns the peer node key checked during Handshake.
 // The caller still compares its address with the dialed node id. This
 // package does not know which peer was intended.

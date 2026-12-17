@@ -101,8 +101,6 @@ type SecretConnection struct {
 // Caller should call conn.Close()
 // See docs/sts-final.pdf for more information.
 func MakeSecretConnection(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey) (*SecretConnection, error) {
-	locPubKey := locPrivKey.PubKey()
-
 	// Generate ephemeral keys for perfect forward secrecy.
 	locEphPub, locEphPriv := genEphKeys()
 
@@ -113,6 +111,23 @@ func MakeSecretConnection(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey) (*
 	if err != nil {
 		return nil, err
 	}
+
+	return FinishSecretConnection(conn, locPrivKey, locEphPub, locEphPriv, remEphPub)
+}
+
+// FinishSecretConnection completes the classical Station-to-Station
+// handshake after the X25519 ephemeral public keys have already been
+// exchanged. The caller has sent locEphPub and received remEphPub.
+// locEphPriv is the private key for locEphPub.
+//
+// The node identity is locPrivKey, which must be the Ed25519 node key.
+// This does not perform a post-quantum key agreement.
+func FinishSecretConnection(
+	conn io.ReadWriteCloser,
+	locPrivKey crypto.PrivKey,
+	locEphPub, locEphPriv, remEphPub *[32]byte,
+) (*SecretConnection, error) {
+	locPubKey := locPrivKey.PubKey()
 
 	// Sort by lexical order.
 	loEphPub, hiEphPub := sort32(locEphPub, remEphPub)
@@ -196,6 +211,9 @@ func MakeSecretConnection(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey) (*
 func (sc *SecretConnection) RemotePubKey() crypto.PubKey {
 	return sc.remPubKey
 }
+
+// HandshakeName reports the classical Station-to-Station handshake.
+func (sc *SecretConnection) HandshakeName() string { return "classical" }
 
 // Writes encrypted frames of `totalFrameSize + aeadSizeOverhead`.
 // CONTRACT: data smaller than dataMaxSize is written atomically.

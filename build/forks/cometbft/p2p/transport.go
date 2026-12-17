@@ -151,9 +151,12 @@ type MultiplexTransport struct {
 	dialTimeout      time.Duration
 	filterTimeout    time.Duration
 	handshakeTimeout time.Duration
-	nodeInfo         NodeInfo
-	nodeKey          NodeKey
-	resolver         IPResolver
+	// handshakeMode is classical, hybrid-preferred, or hybrid-required.
+	// The empty string is classical.
+	handshakeMode string
+	nodeInfo      NodeInfo
+	nodeKey       NodeKey
+	resolver      IPResolver
 
 	// TODO(xla): This config is still needed as we parameterise peerConn and
 	// peer currently. All relevant configuration should be refactored into options
@@ -185,6 +188,12 @@ func NewMultiplexTransport(
 		conns:            NewConnSet(),
 		resolver:         net.DefaultResolver,
 	}
+}
+
+// SetHandshake selects the secret handshake for later Accept and Dial
+// calls. The empty string and "classical" keep the X25519 handshake.
+func (mt *MultiplexTransport) SetHandshake(mode string) {
+	mt.handshakeMode = mode
 }
 
 // NetAddress implements Transport.
@@ -328,7 +337,7 @@ func (mt *MultiplexTransport) acceptPeers() {
 
 			var (
 				nodeInfo   NodeInfo
-				secretConn *conn.SecretConnection
+				secretConn remoteKeyedConn
 				netAddr    *NetAddress
 			)
 
@@ -409,17 +418,23 @@ func (mt *MultiplexTransport) filterConn(c net.Conn) (err error) {
 	return nil
 }
 
+// remoteKeyedConn is a connection authenticated with the Ed25519 node key.
+type remoteKeyedConn interface {
+	net.Conn
+	RemotePubKey() crypto.PubKey
+}
+
 func (mt *MultiplexTransport) upgrade(
 	c net.Conn,
 	dialedAddr *NetAddress,
-) (secretConn *conn.SecretConnection, nodeInfo NodeInfo, err error) {
+) (secretConn remoteKeyedConn, nodeInfo NodeInfo, err error) {
 	defer func() {
 		if err != nil {
 			_ = mt.cleanup(c)
 		}
 	}()
 
-	secretConn, err = upgradeSecretConn(c, mt.handshakeTimeout, mt.nodeKey.PrivKey)
+	secretConn, err = upgradeSecretConn(c, mt.handshakeTimeout, mt.nodeKey.PrivKey, mt.handshakeMode)
 	if err != nil {
 		return nil, nil, ErrRejected{
 			conn:          c,
@@ -584,12 +599,35 @@ func upgradeSecretConn(
 	c net.Conn,
 	timeout time.Duration,
 	privKey crypto.PrivKey,
-) (*conn.SecretConnection, error) {
+	mode string,
+) (remoteKeyedConn, error) {
 	if err := c.SetDeadline(time.Now().Add(timeout)); err != nil {
 		return nil, err
 	}
 
-	sc, err := conn.MakeSecretConnection(c, privKey)
+	var sc remoteKeyedConn
+	var err error
+	switch mode {
+	case "", "classical":
+		sc, err = conn.MakeSecretConnection(c, privKey)
+	case "hybrid-preferred", "hybrid-required":
+		if NegotiateHandshake == nil {
+			return nil, fmt.Errorf("p2p handshake %q is not installed", mode)
+		}
+		var negotiated net.Conn
+		negotiated, _, _, err = NegotiateHandshake(c, privKey, mode)
+		if err != nil {
+			return nil, err
+		}
+		keyed, ok := negotiated.(remoteKeyedConn)
+		if !ok {
+			_ = negotiated.Close()
+			return nil, fmt.Errorf("p2p handshake %q returned %T", mode, negotiated)
+		}
+		sc = keyed
+	default:
+		return nil, fmt.Errorf("unknown p2p handshake %q", mode)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -24,4 +24,8 @@ var (
 
 	// ErrDecrypt means a ChaCha20-Poly1305 record failed to open.
 	ErrDecrypt = errors.New("hybridconn: failed to decrypt record")
+
+	// ErrClassicalPeer means hybrid-required saw a peer that offered
+	// only the classical X25519 handshake.
+	ErrClassicalPeer = errors.New("hybridconn: peer offered only the classical handshake")
 )

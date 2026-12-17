@@ -332,6 +332,12 @@ private_peer_ids = "{{ .P2P.PrivatePeerIDs }}"
 allow_duplicate_ip = {{ .P2P.AllowDuplicateIP }}
 
 # Peer connection configuration.
+# handshake is classical, hybrid-preferred, or hybrid-required.
+# classical is the default and speaks the existing X25519 handshake.
+# hybrid-preferred also accepts a classical peer.
+# hybrid-required refuses a classical peer.
+# Node ids and persistent_peers are unchanged. An absent key means classical.
+handshake = "{{ .P2P.Handshake }}"
 handshake_timeout = "{{ .P2P.HandshakeTimeout }}"
 dial_timeout = "{{ .P2P.DialTimeout }}"
 

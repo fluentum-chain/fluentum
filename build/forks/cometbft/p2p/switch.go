@@ -920,6 +920,7 @@ func (sw *Switch) addPeer(p Peer) error {
 	}
 
 	sw.Logger.Debug("Added peer", "peer", p)
+	sw.Logger.Info("peer connected", "peer", p.ID(), "handshake", PeerHandshakeName(p))
 
 	return nil
 }

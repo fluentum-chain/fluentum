@@ -8,6 +8,7 @@ import (
 
 	"github.com/cosmos/gogoproto/proto"
 
+	"github.com/cometbft/cometbft/crypto"
 	"github.com/cometbft/cometbft/libs/cmap"
 	"github.com/cometbft/cometbft/libs/log"
 	"github.com/cometbft/cometbft/libs/service"
@@ -74,10 +75,31 @@ func newPeerConn(
 	}
 }
 
-// ID only exists for SecretConnection.
-// NOTE: Will panic if conn is not *SecretConnection.
+// remoteKeyed is implemented by the classical SecretConnection and by
+// a hybrid connection installed through NegotiateHandshake.
+type remoteKeyed interface {
+	RemotePubKey() crypto.PubKey
+}
+
+// ID is the node id of the authenticated peer.
+// The connection must carry the Ed25519 node key.
 func (pc peerConn) ID() ID {
-	return PubKeyToID(pc.conn.(*cmtconn.SecretConnection).RemotePubKey())
+	keyed, ok := pc.conn.(remoteKeyed)
+	if !ok {
+		panic(fmt.Sprintf("connection %T has no authenticated node key", pc.conn))
+	}
+	return PubKeyToID(keyed.RemotePubKey())
+}
+
+// HandshakeName reports which handshake authenticated this connection.
+// It is "classical" or "hybrid". An empty string means the connection
+// does not report a name.
+func (pc peerConn) HandshakeName() string {
+	named, ok := pc.conn.(interface{ HandshakeName() string })
+	if !ok {
+		return ""
+	}
+	return named.HandshakeName()
 }
 
 // Return the IP from the connection RemoteAddr
