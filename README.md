@@ -53,11 +53,11 @@ fluentumd keys show mykey --address
 ```
 
 Any `fluentumd tx` command on the public testnet needs gas flags, for
-example `--gas auto --gas-adjustment 1.5 --gas-prices 0uflumx`:
+example `--gas auto --gas-adjustment 1.5 --gas-prices 0.1uflumx`:
 
 ```bash
 fluentumd tx bank send mykey <flu1-recipient> 1000000uflumx \
-  --chain-id fluentum-testnet-1 --gas auto --gas-adjustment 1.5 --gas-prices 0uflumx
+  --chain-id fluentum-testnet-1 --gas auto --gas-adjustment 1.5 --gas-prices 0.1uflumx
 ```
 
 A local single node (`fluentum-local-1`) and a local four-validator
