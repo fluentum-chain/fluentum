@@ -19,10 +19,10 @@ const (
 	// AccountAddrPrefix is the bech32 human-readable prefix for accounts.
 	AccountAddrPrefix = "flu"
 	// BaseDenom is the integer base denomination. 1 FLUM = 10^6 uflumx.
-	// The display ticker is FLUM. The display denomination string stays flumx.
+	// The display ticker is FLUM. The display denomination string is flum.
 	BaseDenom = "uflumx"
-	// DisplayDenom is the display denomination string. The display ticker is FLUM.
-	DisplayDenom = "flumx"
+	// DisplayDenom is the display denomination string. It matches the display ticker FLUM.
+	DisplayDenom = "flum"
 	// DenomDecimals is the number of decimal places between DisplayDenom and BaseDenom.
 	DenomDecimals = 6
 

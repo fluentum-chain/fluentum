@@ -265,7 +265,7 @@ The live `fluentum-testnet-1` genesis uses these figures:
 | Item | Value |
 | --- | --- |
 | Total supply | 1,000,000,000 FLUM (`1000000000000000uflumx`) |
-| Base denomination | `uflumx` (6 decimals, display ticker FLUM, display denomination `flumx`) |
+| Base denomination | `uflumx` (6 decimals, display ticker FLUM, display denomination `flum`) |
 | Inflation | 0 |
 | Mint `max_supply` | equal to total supply |
 | Each validator | 10,000,000 FLUM |

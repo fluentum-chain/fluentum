@@ -13,7 +13,7 @@ They are fixed before a node is started.
 | Item | Value |
 | --- | --- |
 | Token display name | FLUM |
-| Display denomination | `flumx` |
+| Display denomination | `flum` |
 | Base denomination | `uflumx` |
 | Decimals | 6 (`1 FLUM = 1_000_000 uflumx`) |
 | Bech32 account prefix | `flu` |
@@ -114,3 +114,12 @@ FLUM. The display ticker is FLUM. The base denomination stays `uflumx`
 and the display denomination string stays `flumx` (1 FLUM = 1_000_000
 uflumx). Genesis, chain parameters, and signing stay as they are.
 There is no mainnet, and test tokens have no value.
+
+## Later note (17 December 2026, display denomination)
+
+The display denomination string is `flum`, matching the display ticker
+FLUM. Earlier notes on this page say the display denomination string stays
+`flumx`; that was the value before this change. The base denomination stays
+`uflumx` (1 FLUM = 1_000_000 uflumx). Genesis, chain parameters, and
+signing stay as they are. There is no mainnet, and test tokens have no
+value.

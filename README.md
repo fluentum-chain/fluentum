@@ -112,7 +112,7 @@ a pull request into `main`. See `docs/ci.md` and `docs/CHECKS.md`.
 | Item | Value |
 | --- | --- |
 | Account prefix | `flu` (`fluvaloper`, `fluvalcons`, and the `pub` forms) |
-| Base denomination | `uflumx` (6 decimals, display ticker FLUM, display denomination `flumx`) |
+| Base denomination | `uflumx` (6 decimals, display ticker FLUM, display denomination `flum`) |
 | Local chain ids | `fluentum-local-1`, `fluentum-local-4` |
 | Testnet chain id | `fluentum-testnet-1` |
 | BIP-44 coin type | 4400 (`m/44'/4400'/0'/0/0`). SLIP-44 coin type 4400 is registered as FLUM |
