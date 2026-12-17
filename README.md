@@ -67,8 +67,10 @@ fluentumd tx bank send mykey <flu1-recipient> 1000000uflumx \
   --chain-id fluentum-testnet-1 --gas auto --gas-adjustment 1.5 --gas-prices 0uflumx
 ```
 
-A local single node (`fluentum-local-1`) and a local four-validator
-network (`fluentum-local-4`) also produce blocks. See `docs/devnet.md`.
+A local single node (`fluentum-local-1`) and a local network
+(`fluentum-local-4`) also produce blocks. See `docs/devnet.md`. The
+public testnet `fluentum-testnet-1` has six validators: val-1, val-2,
+val-3, val-4, eu-west, and us-west.
 
 The previous tree was an experimental prototype. That code is not in this
 branch. Git history before the restart is still in the repository. Any
@@ -96,9 +98,11 @@ a PNG, so it is not used as a logo here.
   builds match, and writes SHA-256 checksums.
 - `make localnet` runs `scripts/devnet.sh prove`. That starts a single
   validator on `fluentum-local-1`, waits for a block, submits one bank
-  send, stops that node, then does the same for four validators on
-  `fluentum-local-4`. Homes stay under `build/devnet/` and are not
-  committed. See `docs/devnet.md`.
+  send, stops that node, then does the same on `fluentum-local-4`.
+  That local chain id is not the public testnet. `fluentum-testnet-1`
+  has six validators: val-1, val-2, val-3, val-4, eu-west, and us-west.
+  Homes stay under `build/devnet/` and are not committed. See
+  `docs/devnet.md`.
 - `fluentumd init` writes a node home. Listeners stay on `127.0.0.1`
   (RPC `26657`, P2P `26656`, pprof `6060`, gRPC `9090`). REST is disabled.
   The base denomination is `uflumx`.
@@ -127,9 +131,10 @@ a pull request into `main`. See `docs/ci.md` and `docs/CHECKS.md`.
 | Testnet chain id | `fluentum-testnet-1` |
 | BIP-44 coin type | 118 for new keys (`m/44'/118'/0'/0/0`). SLIP-44 coin type 4400 is registered as FLUM. Recover a 4400 mnemonic with `--coin-type 4400` |
 
-The four-validator local network uses `fluentum-local-4` so it does not
-share the public testnet id. See `docs/adr/0002-naming.md` and
-`docs/devnet.md`.
+The local network uses `fluentum-local-4` so it does not share the
+public testnet id. `fluentum-testnet-1` has six validators: val-1,
+val-2, val-3, val-4, eu-west, and us-west. See `docs/adr/0002-naming.md`
+and `docs/devnet.md`.
 
 ## Public testnet
 
@@ -137,7 +142,7 @@ share the public testnet id. See `docs/adr/0002-naming.md` and
 | --- | --- |
 | Chain id | `fluentum-testnet-1` |
 | Chain start | Block 1, 9 December 2026 (a new chain) |
-| Validators | 4 at genesis; outside validators can join |
+| Validators | 6: val-1, val-2, val-3, val-4, eu-west, and us-west |
 | Signing | secp256k1 accounts by default; hybrid accounts opt-in; validator votes stay hybrid Ed25519 + ML-DSA-65 |
 | P2P handshake | Hybrid ML-KEM-768 and X25519 transport when configured. Node identity stays Ed25519 |
 | Release ref | `15b66137`, consensus-identical with the live binary build |
@@ -193,7 +198,7 @@ Cosmos EVM is not a dependency.
 - `SECURITY.md` — how to report a vulnerability
 - `CONTRIBUTING.md` — build, test, and review
 - `docs/adr/` — stack, naming, and the no-plugin rule
-- `docs/devnet.md` — local single node and four-validator testnet
+- `docs/devnet.md` — local single node and local network `fluentum-local-4`
 - `docs/ml-dsa.md` — how to enable ML-DSA-65 later
 - `docs/threat-model.md` — draft threat model
 - `docs/secrets-policy.md` — secrets policy

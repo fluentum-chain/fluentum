@@ -99,9 +99,9 @@ migration. The rollout steps are `docs/secp256k1-account-rollout.md`.
 
 An upgraded proposer that includes a secp256k1 transaction while any
 validator still runs the previous binary produces a different app hash
-on the two binaries. The same split happens for a transaction whose
-ante error text changed, because the tx result is part of the next
-block's results hash. Both are avoided by keeping those transactions
-out of blocks until every validator runs this binary. An upgrade height
-is not required for the store. It would be required only if operators
-cannot guarantee that ordering.
+on the two binaries. A rejected key type does not.
+`DeterministicExecTxResult` hashes Code, Data, GasWanted, and GasUsed,
+and those match on both binaries when both reject the key. Log differs
+and is not hashed. An upgrade height is not required for the store. It
+would be required only if operators cannot keep secp256k1 transactions
+out of blocks until every validator runs this binary.

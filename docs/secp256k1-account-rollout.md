@@ -18,20 +18,19 @@ accepted, both binaries write the same state and the same tx results.
 Hybrid account signatures take the same ante path as before. Consensus
 signatures are untouched.
 
-A secp256k1 transaction does not. The previous binary fails it in ante
-and leaves state unchanged. This binary executes it. The app hash
-diverges. A transaction of some other key type can diverge too, even
-when both binaries reject it, because the ante error text changed and
-that text is part of the tx result hashed into the next block.
+A secp256k1 transaction is the case that splits the app hash. The
+previous binary fails it in ante and leaves state unchanged. This
+binary executes it. `DeterministicExecTxResult` hashes Code, Data,
+GasWanted, and GasUsed. For a rejected key type those four fields match
+on the old and new binaries. Log differs, and Log is not hashed, so a
+rejected key type does not split the chain.
 
-The safe condition is the one assumed for this network: every validator
-runs this binary before any secp256k1 transaction is included in a
-block, and nobody injects a transaction of a rejected key type while
-the binaries are mixed. That has to be enforced operationally. The
-code does not hold the new rule back until a height. An upgrade height
-is not required to migrate state. Use one only if that operational
-rule cannot be kept. A halt-at-height upgrade is a different procedure
-and is not what this note describes.
+The safe condition is: every validator runs this binary before any
+secp256k1 transaction is included in a block. That has to be enforced
+operationally. The code does not hold the new rule back until a height.
+An upgrade height is not required to migrate state. Use one only if
+that operational rule cannot be kept. A halt-at-height upgrade is a
+different procedure and is not what this note describes.
 
 The seed sentry and `fluentum-web` do not vote. Upgrading them does not
 by itself change the app hash. An upgraded RPC will CheckTx-accept a
@@ -49,7 +48,7 @@ Restart one validator at a time. Leave the other five running.
    matches that checksum.
 2. Tell every operator not to broadcast a secp256k1 transaction, and
    not to import a secp256k1 key into Keplr or Leap against this chain,
-   until step 6. Leave the faucet on its current hybrid key.
+   until step 7. Leave the faucet on its current hybrid key.
 3. On one validator: stop the process, replace the binary, start it
    with the same home and the same config. The handshake mode already
    in config stays as it is. This change does not edit `config.toml`.
@@ -61,7 +60,13 @@ Restart one validator at a time. Leave the other five running.
 5. After all six are on this binary and blocks are still committing,
    replace the binary on the seed sentry and on `fluentum-web` the same
    way, one at a time. Confirm the public RPC is at the validator height.
-6. Only then submit a secp256k1 transaction. A hybrid transaction
+6. Before the first secp256k1 transaction, read the SHA-256 of the
+   installed `fluentumd` on all six validators (val-1, val-2, val-3,
+   val-4, eu-west, and us-west), on the seed sentry, and on
+   `fluentum-web`. Every host must show
+   `aed75d99b6f412a45ac1ca3958c9069a8f11edfffed3a697686f1bea299022af`.
+   Do not send a secp256k1 transaction if any host differs.
+7. Only then submit a secp256k1 transaction. A hybrid transaction
    remains valid throughout, including during the mixed-binary window.
 
 ## Keys that already exist
@@ -90,12 +95,38 @@ from an existing operator mnemonic.
 
 ## Rollback
 
-If a validator fails to start or stops signing, stop that process and
-put the previous binary back. Do not submit a secp256k1 transaction
-while any validator is on the previous binary. If a secp256k1
-transaction was included and the app hash split, stop the chain and
-restore from the pre-rollout data on every validator. Do not keep going
-on a subset of the nodes.
+Before secp256k1 transactions are enabled, a validator that fails to
+start or stops signing can be stopped and put back on the previous
+binary. Do not enable secp256k1 transactions while any validator is on
+the previous binary.
+
+Once secp256k1 transactions are enabled, no validator may roll back to
+the old binary. The old binary fails a secp256k1 transaction that this
+binary executes, and that splits the chain.
+
+If a secp256k1 transaction was included while a validator was still on
+the old binary, stop the chain and restore from the pre-rollout data
+on every validator. Do not keep going on a subset of the nodes.
+
+## Gzip of the release binary
+
+Install the uncompressed `fluentumd`. Its SHA-256 is
+`aed75d99b6f412a45ac1ca3958c9069a8f11edfffed3a697686f1bea299022af`
+(181,065,507 bytes). The gzip file published with this note was made
+with GNU gzip 1.12, and only these flags:
+
+```bash
+gzip -c -9 build/release/fluentumd-linux-amd64 > fluentumd-linux-amd64.gz
+```
+
+There is no `-n` and no `--no-name`. GNU gzip then stores the original
+name `fluentumd-linux-amd64` and the source file's mtime `1797488722`
+(2026-12-17 06:25:22 UTC) in the header. That archive is 74,056,155
+bytes and its SHA-256 is
+`3f73b6a30583ae817f6dab1867adc3e478e5a4ae82d65d26fea8ceeab1803261`.
+`gzip -c -9 -n` drops the name and the mtime, so its digest is
+different. The same `gzip -c -9` reproduces `3f73b6a3` when the source
+mtime is `1797488722`. Hosts check the uncompressed digest above.
 
 ## Not in this rollout
 
