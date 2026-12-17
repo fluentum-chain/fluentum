@@ -140,13 +140,13 @@ share the public testnet id. See `docs/adr/0002-naming.md` and
 | Join guide | https://fluentum.tech/join.html |
 | Public site | https://fluentum.tech |
 
-`scripts/join-testnet.sh` installs a node for this chain. It sets
-`p2p.pex = false`, so the node talks only to the seed until the blocksync
-and seed peer-exchange fix is out. On a host with 3 GiB of RAM or less it
-sets `iavl-cache-size = 50000` and `GOMEMLIMIT=1000MiB`. It refuses to run
-when the node home `/var/lib/fluentum/.fluentum` already exists. A
-non-default `--release-tag` skips the hard-coded binary pin and checks
-only that release's `SHA256SUMS.txt`.
+`scripts/join-testnet.sh` is retired. It installed the old `testnet-1`
+release, which can no longer connect: every node now needs the current
+build and the hybrid P2P handshake (`handshake = "hybrid-required"`). The
+script now installs nothing and exits with a pointer to the join guide.
+Join by hand with the guide at https://fluentum.tech/join.html, using the
+`testnet-1-secp` pre-release (commit `4f937576a5bb`, `make release`,
+binary sha256 `aed75d99b6f412a45ac1ca3958c9069a8f11edfffed3a697686f1bea299022af`).
 
 Testnet tokens have no value. Do not commit genesis files, keys, or peer
 lists.
@@ -163,8 +163,8 @@ make build
 
 That compiles the binary. `make localnet` is what starts local nodes. To
 join the public testnet, follow the join guide at
-https://fluentum.tech/join.html, which builds from the release ref
-`15b66137`.
+https://fluentum.tech/join.html, which builds the `testnet-1-secp`
+pre-release (commit `4f937576a5bb`) with `make release`.
 
 ## Versions on this branch
 
