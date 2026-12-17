@@ -174,10 +174,20 @@ Upon entering `Precommit`, each validator broadcasts its precommit vote.
   `LastLockRound = R`.
 - Else, if the validator has a PoLC at `(H,R)` for `<nil>`, it unlocks
   and precommits `<nil>`.
+- Else, if there are +2/3 precommits at `(H,R)` for a particular block `B`,
+  the validator holds `B`, `B` is valid, and the validator is not locked on
+  a different block, it locks on `B` and precommits `B`. A +2/3 precommit
+  cannot exist unless a PoLC for `B` already existed: a correct validator
+  precommits a block only after seeing that PoLC, and less than 1/3
+  Byzantine voting power cannot form the precommit quorum alone. This is
+  the same vote the PoLC rule would cast. It does not unlock a different
+  lock; unlocking still requires seeing the prevote PoLC.
 - Else, it keeps the lock unchanged and precommits `<nil>`.
 
-A precommit for `<nil>` means "I didn’t see a PoLC for this round, but I
-did get +2/3 prevotes and waited a bit".
+A precommit for `<nil>` means "I didn’t see a PoLC for this round, or I
+did not hold the block that already has +2/3 precommits". The original
+wording ("I did get +2/3 prevotes and waited a bit") still describes the
+timeout path.
 
 The Precommit step ends:
 
@@ -218,6 +228,13 @@ still locked at round `R' > R`. These locked validators will remain
 locked until they see a PoLC at `R' > R`, but this won't happen because
 1/3+ are locked and honest, so at most -2/3 are available to vote for
 anything other than `B`.
+
+Precommitting `B` on the strength of +2/3 precommits for `B`, instead of
+on the prevotes themselves, does not add a second value that can be
+committed. Those precommits already contain at least one correct
+validator, and that validator saw a PoLC for `B`. The new vote is for
+that same `B`. A validator locked on something else does not use this
+shortcut, so the unlock rule in the proof is unchanged.
 
 ### Proof of Liveness
 
