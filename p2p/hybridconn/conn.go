@@ -46,7 +46,10 @@ type Conn struct {
 	recvAEAD cipher.AEAD
 	sendAEAD cipher.AEAD
 
-	remote crypto.PubKey
+	remote          crypto.PubKey
+	remotePQPub     []byte
+	remotePQID      string
+	pqAuthenticated bool
 
 	raw    io.ReadWriteCloser
 	reader *bufio.Reader
@@ -86,8 +89,36 @@ func newConn(raw io.ReadWriteCloser, recvKey, sendKey []byte) (*Conn, error) {
 	}, nil
 }
 
-// HandshakeName reports the hybrid ML-KEM-768 and X25519 handshake.
-func (c *Conn) HandshakeName() string { return "hybrid" }
+// HandshakeName reports the negotiated handshake and identity mode.
+// It returns "hybrid+pq-id" when the peer also authenticated with an
+// ML-DSA-65 node identity, and "hybrid" otherwise.
+func (c *Conn) HandshakeName() string {
+	if c.pqAuthenticated {
+		return "hybrid+pq-id"
+	}
+	return "hybrid"
+}
+
+// PeerPQAuthenticated reports whether the remote peer authenticated this
+// connection with a valid ML-DSA-65 node identity in addition to Ed25519.
+func (c *Conn) PeerPQAuthenticated() bool {
+	return c.pqAuthenticated
+}
+
+// RemotePQPubKey returns a copy of the peer's ML-DSA-65 public key when
+// PeerPQAuthenticated is true, or nil when the peer used classical identity.
+func (c *Conn) RemotePQPubKey() []byte {
+	if len(c.remotePQPub) == 0 {
+		return nil
+	}
+	return append([]byte(nil), c.remotePQPub...)
+}
+
+// RemotePQPeerID returns the peer's canonical 40-hex-char ML-DSA-65 peer ID
+// when PeerPQAuthenticated is true, or "" otherwise.
+func (c *Conn) RemotePQPeerID() string {
+	return c.remotePQID
+}
 
 // RemotePubKey returns the peer node key checked during Handshake.
 // The caller still compares its address with the dialed node id. This

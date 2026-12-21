@@ -153,7 +153,9 @@ type MultiplexTransport struct {
 	handshakeTimeout time.Duration
 	// handshakeMode is classical, hybrid-preferred, or hybrid-required.
 	// The empty string is classical.
-	handshakeMode string
+	handshakeMode  string
+	pqIdentityMode string
+	pqNodeKeyPath  string
 	nodeInfo      NodeInfo
 	nodeKey       NodeKey
 	resolver      IPResolver
@@ -194,6 +196,12 @@ func NewMultiplexTransport(
 // calls. The empty string and "classical" keep the X25519 handshake.
 func (mt *MultiplexTransport) SetHandshake(mode string) {
 	mt.handshakeMode = mode
+}
+
+// SetPQIdentity configures the ML-DSA-65 P2P node identity mode and key path.
+func (mt *MultiplexTransport) SetPQIdentity(mode, keyPath string) {
+	mt.pqIdentityMode = mode
+	mt.pqNodeKeyPath = keyPath
 }
 
 // NetAddress implements Transport.
@@ -434,7 +442,7 @@ func (mt *MultiplexTransport) upgrade(
 		}
 	}()
 
-	secretConn, err = upgradeSecretConn(c, mt.handshakeTimeout, mt.nodeKey.PrivKey, mt.handshakeMode)
+	secretConn, err = upgradeSecretConnWithPQ(c, mt.handshakeTimeout, mt.nodeKey.PrivKey, mt.handshakeMode, mt.pqIdentityMode, mt.pqNodeKeyPath)
 	if err != nil {
 		return nil, nil, ErrRejected{
 			conn:          c,
@@ -601,6 +609,17 @@ func upgradeSecretConn(
 	privKey crypto.PrivKey,
 	mode string,
 ) (remoteKeyedConn, error) {
+	return upgradeSecretConnWithPQ(c, timeout, privKey, mode, "", "")
+}
+
+func upgradeSecretConnWithPQ(
+	c net.Conn,
+	timeout time.Duration,
+	privKey crypto.PrivKey,
+	mode string,
+	pqMode string,
+	pqKeyPath string,
+) (remoteKeyedConn, error) {
 	if err := c.SetDeadline(time.Now().Add(timeout)); err != nil {
 		return nil, err
 	}
@@ -611,11 +630,18 @@ func upgradeSecretConn(
 	case "", "classical":
 		sc, err = conn.MakeSecretConnection(c, privKey)
 	case "hybrid-preferred", "hybrid-required":
-		if NegotiateHandshake == nil {
-			return nil, fmt.Errorf("p2p handshake %q is not installed", mode)
-		}
 		var negotiated net.Conn
-		negotiated, _, _, err = NegotiateHandshake(c, privKey, mode)
+		if pqMode != "" && pqMode != "classical" {
+			if NegotiateHandshakeWithPQ == nil {
+				return nil, fmt.Errorf("p2p pq identity mode %q is not installed", pqMode)
+			}
+			negotiated, _, _, err = NegotiateHandshakeWithPQ(c, privKey, mode, pqMode, pqKeyPath)
+		} else {
+			if NegotiateHandshake == nil {
+				return nil, fmt.Errorf("p2p handshake %q is not installed", mode)
+			}
+			negotiated, _, _, err = NegotiateHandshake(c, privKey, mode)
+		}
 		if err != nil {
 			return nil, err
 		}

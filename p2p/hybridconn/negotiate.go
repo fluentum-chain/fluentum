@@ -3,18 +3,14 @@ package hybridconn
 import (
 	"bytes"
 	"crypto/mlkem"
-	crand "crypto/rand"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"io"
 	"net"
 
 	"golang.org/x/crypto/curve25519"
-	"golang.org/x/crypto/nacl/box"
 
 	"github.com/cometbft/cometbft/crypto"
-	cmtconn "github.com/cometbft/cometbft/p2p/conn"
 )
 
 const (
@@ -44,97 +40,7 @@ const (
 //
 // On error, Negotiate closes conn.
 func Negotiate(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey, mode string) (net.Conn, crypto.PubKey, string, error) {
-	sc, pub, name, err := negotiate(conn, locPrivKey, mode)
-	if err != nil {
-		_ = conn.Close()
-		return nil, nil, "", err
-	}
-	return sc, pub, name, nil
-}
-
-func negotiate(conn io.ReadWriteCloser, locPrivKey crypto.PrivKey, mode string) (net.Conn, crypto.PubKey, string, error) {
-	switch mode {
-	case ModePreferred, ModeRequired:
-	default:
-		return nil, nil, "", fmt.Errorf("%w: mode %q", ErrFormat, mode)
-	}
-	locPub, err := requireNodeKey(locPrivKey)
-	if err != nil {
-		return nil, nil, "", err
-	}
-	xPub, xPriv, err := box.GenerateKey(crand.Reader)
-	if err != nil {
-		return nil, nil, "", err
-	}
-	defer clear(xPriv[:])
-	dk, err := mlkem.GenerateKey768()
-	if err != nil {
-		return nil, nil, "", err
-	}
-	ek := dk.EncapsulationKey().Bytes()
-	offer := encodeProtoOffer(xPub, ek)
-	remote, err := exchangeDelimited(conn, offer)
-	if err != nil {
-		return nil, nil, "", err
-	}
-	peerX, peerEK, err := parseProtoOffer(remote)
-	if err != nil {
-		return nil, nil, "", err
-	}
-	if len(peerEK) == 0 {
-		if mode == ModeRequired {
-			return nil, nil, "", ErrClassicalPeer
-		}
-		// The peer did not offer ML-KEM. Finish the classical handshake
-		// with the ephemeral keys already on the wire. A network
-		// attacker who removes both encapsulation keys gets this path.
-		sc, err := cmtconn.FinishSecretConnection(conn, locPrivKey, xPub, xPriv, &peerX)
-		if err != nil {
-			return nil, nil, "", err
-		}
-		return sc, sc.RemotePubKey(), sc.HandshakeName(), nil
-	}
-
-	s := &session{xPub: *xPub, dk: dk, ek: append([]byte(nil), ek...)}
-	if err := s.acceptNegotiated(peerX, peerEK, xPriv); err != nil {
-		return nil, nil, "", err
-	}
-	ctMsg, err := s.encapsulate()
-	if err != nil {
-		return nil, nil, "", err
-	}
-	remoteCT, err := exchangeFrame(conn, ctMsg)
-	if err != nil {
-		if errors.Is(err, errUnexpectedFrameLength) {
-			return nil, nil, "", fmt.Errorf("%w: the peer continued with the classical handshake", ErrModeMismatch)
-		}
-		return nil, nil, "", err
-	}
-	if err := s.acceptCiphertext(remoteCT); err != nil {
-		return nil, nil, "", err
-	}
-	sc, err := newConn(conn, s.recvKey, s.sendKey)
-	clear(s.recvKey)
-	clear(s.sendKey)
-	if err != nil {
-		return nil, nil, "", err
-	}
-	sig, err := locPrivKey.Sign(s.challenge)
-	if err != nil {
-		return nil, nil, "", err
-	}
-	if len(sig) != nodeSigSize {
-		return nil, nil, "", ErrNodeKey
-	}
-	peerPub, peerSig, err := exchangeAuth(sc, locPub, sig)
-	if err != nil {
-		return nil, nil, "", err
-	}
-	if err := verifyRemote(peerPub, peerSig, s.challenge); err != nil {
-		return nil, nil, "", err
-	}
-	sc.remote = peerPub
-	return sc, peerPub, sc.HandshakeName(), nil
+	return NegotiateWithPQIdentity(conn, locPrivKey, mode, nil, IdentityModeClassical)
 }
 
 func (s *session) acceptNegotiated(peerX [32]byte, peerEK []byte, xPriv *[32]byte) error {
