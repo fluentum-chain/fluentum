@@ -96,7 +96,8 @@ func (pc peerConn) ID() ID {
 }
 
 // HandshakeName reports which handshake authenticated this connection.
-// It is "classical" or "hybrid". An empty string means the connection
+// It is "classical", "hybrid", or "hybrid+pq-id" (hybrid handshake plus
+// ML-DSA-65 node identity). An empty string means the connection
 // does not report a name.
 func (pc peerConn) HandshakeName() string {
 	named, ok := pc.conn.(interface{ HandshakeName() string })

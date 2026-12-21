@@ -802,10 +802,10 @@ func (cfg *P2PConfig) ValidateBasic() error {
 		return fmt.Errorf("unknown p2p handshake %q", cfg.Handshake)
 	}
 	switch cfg.PQIdentityMode {
-	case "", "classical", "pq-identity-preferred":
-	case "pq-identity-required":
+	case "", "classical":
+	case "pq-identity-preferred", "pq-identity-required":
 		if cfg.Handshake == "" || cfg.Handshake == "classical" {
-			return fmt.Errorf("p2p pq_identity_mode %q requires hybrid handshake", cfg.PQIdentityMode)
+			return fmt.Errorf("p2p pq_identity_mode %q requires a hybrid handshake: set p2p.handshake to \"hybrid-preferred\" or \"hybrid-required\" (got %q)", cfg.PQIdentityMode, cfg.Handshake)
 		}
 	default:
 		return fmt.Errorf("unknown p2p pq_identity_mode %q", cfg.PQIdentityMode)

@@ -169,15 +169,10 @@ func PQPeerID(pubKeyBytes []byte) (string, error) {
 	return hex.EncodeToString(sum[:20]), nil
 }
 
-// SaveAs persists the PQNodeKey to filePath with 0600 permissions.
-func (k *PQNodeKey) SaveAs(filePath string) error {
+// marshal encodes the key file contents.
+func (k *PQNodeKey) marshal() ([]byte, error) {
 	if k == nil || k.priv == nil || len(k.pubBytes) != PQPubKeySize {
-		return ErrPQNodeKey
-	}
-	if dir := filepath.Dir(filePath); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return err
-		}
+		return nil, ErrPQNodeKey
 	}
 	raw, err := json.MarshalIndent(pqNodeKeyJSON{
 		Version:   pqKeyFileVersion,
@@ -187,13 +182,102 @@ func (k *PQNodeKey) SaveAs(filePath string) error {
 		PeerID:    k.peerID,
 	}, "", "  ")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return os.WriteFile(filePath, raw, 0o600)
+	return append(raw, '\n'), nil
 }
 
-// LoadPQNodeKey loads and validates a PQNodeKey from filePath.
+func ensureKeyDir(filePath string) error {
+	if dir := filepath.Dir(filePath); dir != "" && dir != "." {
+		return os.MkdirAll(dir, 0o700)
+	}
+	return nil
+}
+
+// writeKeyTemp writes raw to a new temporary file in the same directory as
+// filePath, forces mode 0600 on it (independent of the process umask), and
+// syncs it. The caller links or renames the returned path into place.
+func writeKeyTemp(filePath string, raw []byte) (string, error) {
+	if err := ensureKeyDir(filePath); err != nil {
+		return "", err
+	}
+	f, err := os.CreateTemp(filepath.Dir(filePath), "."+filepath.Base(filePath)+".tmp-*")
+	if err != nil {
+		return "", err
+	}
+	name := f.Name()
+	ok := false
+	defer func() {
+		if !ok {
+			_ = os.Remove(name)
+		}
+	}()
+	if _, err := f.Write(raw); err != nil {
+		_ = f.Close()
+		return "", err
+	}
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		return "", err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		return "", err
+	}
+	ok = true
+	return name, nil
+}
+
+// SaveAs persists the PQNodeKey to filePath. It writes a temporary 0600 file
+// in the same directory and renames it over filePath, so the result is always
+// mode 0600 even when an existing file had looser permissions, and readers
+// never observe a partially written key.
+func (k *PQNodeKey) SaveAs(filePath string) error {
+	raw, err := k.marshal()
+	if err != nil {
+		return err
+	}
+	tmp, err := writeKeyTemp(filePath, raw)
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, filePath); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return os.Chmod(filePath, 0o600)
+}
+
+// createExclusive writes the key to filePath only if filePath does not exist.
+// The fully written 0600 temporary file is hard-linked into place, which fails
+// with an error matching os.ErrExist when another writer created the file
+// first. The published file is therefore always complete.
+func (k *PQNodeKey) createExclusive(filePath string) error {
+	raw, err := k.marshal()
+	if err != nil {
+		return err
+	}
+	tmp, err := writeKeyTemp(filePath, raw)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	return os.Link(tmp, filePath)
+}
+
+// LoadPQNodeKey loads and validates a PQNodeKey from filePath. It refuses a
+// key file that is readable or writable by group or other users.
 func LoadPQNodeKey(filePath string) (*PQNodeKey, error) {
+	info, err := os.Stat(filePath)
+	if err != nil {
+		return nil, err
+	}
+	if perm := info.Mode().Perm(); perm&0o077 != 0 {
+		return nil, fmt.Errorf("%w: %s has permissions %04o; it must not be accessible by group or others (chmod 600 %s)", ErrPQNodeKey, filePath, perm, filePath)
+	}
 	raw, err := os.ReadFile(filePath)
 	if err != nil {
 		return nil, err
@@ -227,20 +311,32 @@ func LoadPQNodeKey(filePath string) (*PQNodeKey, error) {
 
 // LoadOrGenPQNodeKey loads the PQNodeKey from filePath if it exists, or
 // generates and saves a new one with 0600 permissions.
+//
+// Creation is atomic: the new key is published with a hard link that fails if
+// the file already exists. Concurrent callers, in this process or others,
+// therefore converge on the one key that was created first and never
+// overwrite an existing key.
 func LoadOrGenPQNodeKey(filePath string) (*PQNodeKey, error) {
-	if _, err := os.Stat(filePath); err == nil {
-		return LoadPQNodeKey(filePath)
-	} else if !errors.Is(err, os.ErrNotExist) {
+	key, err := LoadPQNodeKey(filePath)
+	if err == nil {
+		return key, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	key, err := GeneratePQNodeKey(nil)
+	key, err = GeneratePQNodeKey(nil)
 	if err != nil {
 		return nil, err
 	}
-	if err := key.SaveAs(filePath); err != nil {
+	switch err := key.createExclusive(filePath); {
+	case err == nil:
+		return key, nil
+	case errors.Is(err, os.ErrExist):
+		// Another caller created the key first. Load theirs.
+		return LoadPQNodeKey(filePath)
+	default:
 		return nil, err
 	}
-	return key, nil
 }
 
 // pqAuthChallenge binds the hybrid handshake transcript challenge, the Ed25519

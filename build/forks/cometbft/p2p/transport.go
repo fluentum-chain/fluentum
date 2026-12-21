@@ -156,9 +156,9 @@ type MultiplexTransport struct {
 	handshakeMode  string
 	pqIdentityMode string
 	pqNodeKeyPath  string
-	nodeInfo      NodeInfo
-	nodeKey       NodeKey
-	resolver      IPResolver
+	nodeInfo       NodeInfo
+	nodeKey        NodeKey
+	resolver       IPResolver
 
 	// TODO(xla): This config is still needed as we parameterise peerConn and
 	// peer currently. All relevant configuration should be refactored into options

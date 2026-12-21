@@ -135,7 +135,7 @@ type Peer struct {
 	IsOutbound       bool                 `json:"is_outbound"`
 	ConnectionStatus p2p.ConnectionStatus `json:"connection_status"`
 	RemoteIP         string               `json:"remote_ip"`
-	// Handshake is "classical" or "hybrid" once the peer has connected
+	// Handshake is "classical", "hybrid", or "hybrid+pq-id" once the peer has connected
 	// through a build that reports it. Empty means the peer connection
 	// did not report a name.
 	Handshake string `json:"handshake,omitempty"`

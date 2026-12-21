@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
@@ -434,5 +435,117 @@ func TestTamperedPQSignatureRejectedEvenInPreferredMode(t *testing.T) {
 	rB.conn.Close()
 	if rA.name != "hybrid+pq-id" || rB.name != "hybrid+pq-id" {
 		t.Fatalf("KeyPath names = (%q, %q), want hybrid+pq-id", rA.name, rB.name)
+	}
+}
+
+func TestPQNodeKeySaveAsEnforces0600OnExistingFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "pq_node_key.json")
+	k, err := GeneratePQNodeKey(nil)
+	if err != nil {
+		t.Fatalf("GeneratePQNodeKey: %v", err)
+	}
+	if err := k.SaveAs(path); err != nil {
+		t.Fatalf("SaveAs: %v", err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatalf("Chmod: %v", err)
+	}
+	if err := k.SaveAs(path); err != nil {
+		t.Fatalf("SaveAs(existing): %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("Stat: %v", err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Fatalf("permissions after SaveAs over loose file = %04o, want 0600", perm)
+	}
+	loaded, err := LoadPQNodeKey(path)
+	if err != nil || loaded.PeerID() != k.PeerID() {
+		t.Fatalf("LoadPQNodeKey after rewrite: %v", err)
+	}
+	// No temporary files are left behind.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("expected only the key file, found %d entries", len(entries))
+	}
+}
+
+func TestPQNodeKeyLoadRejectsGroupOrWorldAccessibleFile(t *testing.T) {
+	dir := t.TempDir()
+	for _, mode := range []os.FileMode{0o640, 0o604, 0o644, 0o660, 0o666} {
+		path := filepath.Join(dir, "pq_node_key.json")
+		k, err := GeneratePQNodeKey(nil)
+		if err != nil {
+			t.Fatalf("GeneratePQNodeKey: %v", err)
+		}
+		if err := k.SaveAs(path); err != nil {
+			t.Fatalf("SaveAs: %v", err)
+		}
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatalf("Chmod: %v", err)
+		}
+		if _, err := LoadPQNodeKey(path); !errors.Is(err, ErrPQNodeKey) {
+			t.Fatalf("LoadPQNodeKey(mode %04o) = %v, want ErrPQNodeKey", mode, err)
+		}
+		if _, err := LoadOrGenPQNodeKey(path); !errors.Is(err, ErrPQNodeKey) {
+			t.Fatalf("LoadOrGenPQNodeKey(mode %04o) = %v, want ErrPQNodeKey (must not replace)", mode, err)
+		}
+		if err := os.Chmod(path, 0o400); err != nil {
+			t.Fatalf("Chmod 0400: %v", err)
+		}
+		if _, err := LoadPQNodeKey(path); err != nil {
+			t.Fatalf("LoadPQNodeKey(0400) = %v, want success", err)
+		}
+	}
+}
+
+func TestLoadOrGenPQNodeKeyConcurrentCallersConverge(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config", "pq_node_key.json")
+	const n = 32
+	ids := make([]string, n)
+	errs := make([]error, n)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			k, err := LoadOrGenPQNodeKey(path)
+			if err != nil {
+				errs[i] = err
+				return
+			}
+			ids[i] = k.PeerID()
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("caller %d: %v", i, err)
+		}
+	}
+	onDisk, err := LoadPQNodeKey(path)
+	if err != nil {
+		t.Fatalf("LoadPQNodeKey: %v", err)
+	}
+	for i, id := range ids {
+		if id != onDisk.PeerID() {
+			t.Fatalf("caller %d got peer id %s, on-disk key is %s", i, id, onDisk.PeerID())
+		}
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("expected only the key file, found %d entries", len(entries))
 	}
 }
