@@ -4,5 +4,13 @@
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
+description = "ignore build/ directory"
 paths = ['''(?:^|/)build/''']
+
+[[allowlists]]
+description = "public CLI flag --key-type with hybrid_ed25519_ml_dsa_65 algorithm name in keyring_test.go"
+condition = "AND"
+paths = ['''(?:^|/)cmd/fluentumd/cmd/keyring_test\.go$''']
+regexTarget = "line"
+regexes = ['''"--key-type",\s*"hybrid_ed25519_ml_dsa_65"''']
