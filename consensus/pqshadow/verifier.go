@@ -9,7 +9,6 @@ package pqshadow
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -74,8 +73,8 @@ func VerifyMLDSA65Half(hybridPubKey, msg, hybridSig []byte) error {
 	if err := hybrid.ParseSignature(hybridSig); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidHybridSig, err)
 	}
-	mlPubBytes := hybridPubKey[hybrid.HeaderSize+ed25519.PublicKeySize:]
-	mlSigBytes := hybridSig[hybrid.HeaderSize+ed25519.SignatureSize:]
+	mlPubBytes := hybridPubKey[hybrid.PublicKeySize-mldsa65.PublicKeySize:]
+	mlSigBytes := hybridSig[hybrid.SignatureSize-mldsa65.SignatureSize:]
 
 	var pk mldsa65.PublicKey
 	if err := pk.UnmarshalBinary(mlPubBytes); err != nil {

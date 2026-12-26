@@ -264,7 +264,7 @@ func (k *PQNodeKey) createExclusive(filePath string) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp)
+	defer func() { _ = os.Remove(tmp) }()
 	return os.Link(tmp, filePath)
 }
 
@@ -278,7 +278,7 @@ func LoadPQNodeKey(filePath string) (*PQNodeKey, error) {
 	if perm := info.Mode().Perm(); perm&0o077 != 0 {
 		return nil, fmt.Errorf("%w: %s has permissions %04o; it must not be accessible by group or others (chmod 600 %s)", ErrPQNodeKey, filePath, perm, filePath)
 	}
-	raw, err := os.ReadFile(filePath)
+	raw, err := os.ReadFile(filePath) // #nosec G304 -- caller-supplied key file path, verified 0600 above
 	if err != nil {
 		return nil, err
 	}

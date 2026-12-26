@@ -40,7 +40,7 @@ func TestKeysAddDefaultIsSecp256k1(t *testing.T) {
 
 func TestKeysAddHybridFlag(t *testing.T) {
 	home := t.TempDir()
-	out, err := runKeys(home, "keys", "add", "pq", "--keyring-backend", "test", "--output", "json", "--no-backup", "--key-type", "hybrid_ed25519_ml_dsa_65")
+	out, err := runKeys(home, "keys", "add", "pq", "--keyring-backend", "test", "--output", "json", "--no-backup", "--key-type", "hybrid_ed25519_ml_dsa_65") // gitleaks:allow
 	if err != nil {
 		t.Fatal(err)
 	}
