@@ -7,7 +7,9 @@ import (
 	"github.com/fluentum-chain/fluentum/app"
 	"github.com/fluentum-chain/fluentum/cmd/fluentumd/cmd"
 
-	// Register the hybrid peer handshake. The default config stays classical.
+	// Register the hybrid peer handshake (and PQ node identity) and shadow commit verifier.
+	// Both stay off by default until enabled in config.toml.
+	_ "github.com/fluentum-chain/fluentum/consensus/pqshadow"
 	_ "github.com/fluentum-chain/fluentum/p2p/install"
 
 	svrcmd "github.com/cosmos/cosmos-sdk/server/cmd"

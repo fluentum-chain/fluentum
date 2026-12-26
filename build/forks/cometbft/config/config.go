@@ -294,6 +294,15 @@ func (cfg BaseConfig) PrivValidatorStateFile() string {
 	return rootify(cfg.PrivValidatorState, cfg.RootDir)
 }
 
+// PQNodeKeyFile returns the full path to the ML-DSA-65 P2P node identity key.
+func (cfg *Config) PQNodeKeyFile() string {
+	keyPath := cfg.P2P.PQNodeKey
+	if keyPath == "" {
+		keyPath = filepath.Join(DefaultConfigDir, "pq_node_key.json")
+	}
+	return rootify(keyPath, cfg.RootDir)
+}
+
 // NodeKeyFile returns the full path to the node_key.json file
 func (cfg BaseConfig) NodeKeyFile() string {
 	return rootify(cfg.NodeKey, cfg.RootDir)
@@ -625,6 +634,17 @@ type P2PConfig struct {
 	// An empty value means classical. Node ids are unchanged.
 	Handshake string `mapstructure:"handshake"`
 
+	// PQIdentityMode selects the post-quantum P2P node identity policy.
+	// "classical" (or empty) uses Ed25519 only.
+	// "pq-identity-preferred" sends an ML-DSA-65 node identity alongside Ed25519
+	// and accepts both PQ-authenticated and classical Ed25519 peers.
+	// "pq-identity-required" requires peers to authenticate with ML-DSA-65.
+	PQIdentityMode string `mapstructure:"pq_identity_mode"`
+
+	// PQNodeKey is the path (relative to root_dir) to the persistent ML-DSA-65
+	// P2P node identity key file.
+	PQNodeKey string `mapstructure:"pq_node_key"`
+
 	// Peer connection configuration.
 	HandshakeTimeout time.Duration `mapstructure:"handshake_timeout"`
 	DialTimeout      time.Duration `mapstructure:"dial_timeout"`
@@ -730,6 +750,8 @@ func DefaultP2PConfig() *P2PConfig {
 		AllowDuplicateIP:             false,
 		HandshakeTimeout:             20 * time.Second,
 		Handshake:                    "classical",
+		PQIdentityMode:               "classical",
+		PQNodeKey:                    filepath.Join(DefaultConfigDir, "pq_node_key.json"),
 		DialTimeout:                  3 * time.Second,
 		TestDialFail:                 false,
 		TestFuzz:                     false,
@@ -778,6 +800,15 @@ func (cfg *P2PConfig) ValidateBasic() error {
 	case "", "classical", "hybrid-preferred", "hybrid-required":
 	default:
 		return fmt.Errorf("unknown p2p handshake %q", cfg.Handshake)
+	}
+	switch cfg.PQIdentityMode {
+	case "", "classical":
+	case "pq-identity-preferred", "pq-identity-required":
+		if cfg.Handshake == "" || cfg.Handshake == "classical" {
+			return fmt.Errorf("p2p pq_identity_mode %q requires a hybrid handshake: set p2p.handshake to \"hybrid-preferred\" or \"hybrid-required\" (got %q)", cfg.PQIdentityMode, cfg.Handshake)
+		}
+	default:
+		return fmt.Errorf("unknown p2p pq_identity_mode %q", cfg.PQIdentityMode)
 	}
 	if cfg.LibP2PEnabled() {
 		return cfg.LibP2PConfig.ValidateBasic()
@@ -1286,6 +1317,10 @@ type ConsensusConfig struct {
 
 	// BlockTimeTolerance is the maximum allowed difference between the proposed block time and wall-clock time.
 	BlockTimeTolerance time.Duration `mapstructure:"block_time_tolerance"`
+
+	// PQShadowVerify enables the non-consensus-breaking ML-DSA-65 shadow commit
+	// verifier on every committed block (metrics & structured logs only).
+	PQShadowVerify bool `mapstructure:"pq_shadow_verify"`
 }
 
 // DefaultConsensusConfig returns a default configuration for the consensus service
@@ -1306,6 +1341,7 @@ func DefaultConsensusConfig() *ConsensusConfig {
 		PeerQueryMaj23SleepDuration: 2000 * time.Millisecond,
 		DoubleSignCheckHeight:       int64(0),
 		BlockTimeTolerance:          60 * time.Second,
+		PQShadowVerify:              false,
 	}
 }
 

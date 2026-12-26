@@ -54,6 +54,9 @@ type BlockExecutor struct {
 
 	// blockTimeTolerance is the maximum allowed difference between proposed block time and wall clock.
 	blockTimeTolerance time.Duration
+
+	// pqShadowVerify enables non-consensus-breaking ML-DSA-65 shadow commit verification.
+	pqShadowVerify bool
 }
 
 type cachedValidators struct {
@@ -72,6 +75,12 @@ func BlockExecutorWithMetrics(metrics *Metrics) BlockExecutorOption {
 func BlockExecutorWithBlockTimeTolerance(d time.Duration) BlockExecutorOption {
 	return func(blockExec *BlockExecutor) {
 		blockExec.blockTimeTolerance = d
+	}
+}
+
+func BlockExecutorWithPQShadowVerify(enabled bool) BlockExecutorOption {
+	return func(blockExec *BlockExecutor) {
+		blockExec.pqShadowVerify = enabled
 	}
 }
 
@@ -346,6 +355,9 @@ func (blockExec *BlockExecutor) applyBlock(state State, blockID types.BlockID, b
 		blockExec.metrics.ConsensusParamUpdates.Add(1)
 	}
 
+	lastValsForShadow := state.LastValidators
+	initialHeightForShadow := state.InitialHeight
+
 	// Update the state with the block and responses.
 	state, err = updateState(state, blockID, &block.Header, abciResponse, validatorUpdates)
 	if err != nil {
@@ -379,6 +391,11 @@ func (blockExec *BlockExecutor) applyBlock(state State, blockID types.BlockID, b
 		} else {
 			blockExec.logger.Debug("pruned blocks", "pruned", pruned, "retain_height", retainHeight)
 		}
+	}
+
+	// Off-consensus-path pure ML-DSA-65 shadow verification (never halts or alters consensus).
+	if blockExec.pqShadowVerify && ShadowVerifyCommit != nil && block.Height > initialHeightForShadow && block.LastCommit != nil {
+		ShadowVerifyCommit(state.ChainID, lastValsForShadow, block.LastCommit, blockExec.logger)
 	}
 
 	// Events are fired after everything else.

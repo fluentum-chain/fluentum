@@ -338,6 +338,10 @@ allow_duplicate_ip = {{ .P2P.AllowDuplicateIP }}
 # hybrid-required refuses a classical peer.
 # Node ids and persistent_peers are unchanged. An absent key means classical.
 handshake = "{{ .P2P.Handshake }}"
+
+# Post-quantum P2P node identity mode: classical, pq-identity-preferred, or pq-identity-required.
+pq_identity_mode = "{{ .P2P.PQIdentityMode }}"
+pq_node_key = "{{ .P2P.PQNodeKey }}"
 handshake_timeout = "{{ .P2P.HandshakeTimeout }}"
 dial_timeout = "{{ .P2P.DialTimeout }}"
 
@@ -610,6 +614,9 @@ peer_query_maj23_sleep_duration = "{{ .Consensus.PeerQueryMaj23SleepDuration }}"
 
 # Maximum allowed difference between proposed block time and wall-clock time.
 block_time_tolerance = "{{ .Consensus.BlockTimeTolerance }}"
+
+# Enable non-consensus-breaking ML-DSA-65 shadow verification on committed blocks (logs & metrics only).
+pq_shadow_verify = {{ .Consensus.PQShadowVerify }}
 
 #######################################################
 ###         Storage Configuration Options           ###

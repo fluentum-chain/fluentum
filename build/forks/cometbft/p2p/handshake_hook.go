@@ -17,7 +17,13 @@ import (
 // The privval socket does not use this hook.
 var NegotiateHandshake func(conn net.Conn, priv crypto.PrivKey, mode string) (net.Conn, crypto.PubKey, string, error)
 
-// PeerHandshakeName returns "classical" or "hybrid" when the peer's
+// NegotiateHandshakeWithPQ, when set, runs the configured hybrid handshake
+// with an optional ML-DSA-65 P2P node identity mode ("classical",
+// "pq-identity-preferred", or "pq-identity-required").
+var NegotiateHandshakeWithPQ func(conn net.Conn, priv crypto.PrivKey, mode, pqMode, pqKeyPath string) (net.Conn, crypto.PubKey, string, error)
+
+// PeerHandshakeName returns "classical", "hybrid", or "hybrid+pq-id"
+// (hybrid handshake plus ML-DSA-65 node identity) when the peer's
 // connection reports it.
 func PeerHandshakeName(peer Peer) string {
 	named, ok := peer.(interface{ HandshakeName() string })

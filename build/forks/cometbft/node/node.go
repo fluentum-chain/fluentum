@@ -430,6 +430,7 @@ func NewNodeWithContext(
 		blockStore,
 		sm.BlockExecutorWithMetrics(smMetrics),
 		sm.BlockExecutorWithBlockTimeTolerance(config.Consensus.BlockTimeTolerance),
+		sm.BlockExecutorWithPQShadowVerify(config.Consensus.PQShadowVerify),
 	)
 
 	offlineStateSyncHeight := int64(0)
