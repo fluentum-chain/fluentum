@@ -76,8 +76,8 @@ func makeCommit(t *testing.T, chainID string, height int64, vals []testVal, abse
 			Hash:  make([]byte, 32),
 		},
 	}
-	blockID.Hash[0] = byte(height)
-	blockID.PartSetHeader.Hash[0] = byte(height + 1)
+	blockID.Hash[0] = byte(height & 0xff)                     // #nosec G115 -- deterministic test fixture byte
+	blockID.PartSetHeader.Hash[0] = byte((height + 1) & 0xff) // #nosec G115 -- deterministic test fixture byte
 
 	now := time.Now().UTC()
 	sigs := make([]cmttypes.CommitSig, len(valSet.Validators))

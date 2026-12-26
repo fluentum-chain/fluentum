@@ -127,13 +127,13 @@ func TestPQNodeKeyPersistence(t *testing.T) {
 	}
 
 	// Corrupted peer_id must be rejected.
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- test file under t.TempDir()
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
 	corrupted := bytes.Replace(raw, []byte(k1.PeerID()), []byte("0000000000000000000000000000000000000000"), 1)
 	badPath := filepath.Join(dir, "bad_pq_node_key.json")
-	if err := os.WriteFile(badPath, corrupted, 0o600); err != nil {
+	if err := os.WriteFile(badPath, corrupted, 0o600); err != nil { // #nosec G703 -- test file under t.TempDir()
 		t.Fatalf("WriteFile: %v", err)
 	}
 	if _, err := LoadPQNodeKey(badPath); !errors.Is(err, ErrPQNodeKey) {
@@ -230,8 +230,8 @@ func TestDualModePQIdentityNegotiation(t *testing.T) {
 		if a.err != nil || b.err != nil {
 			t.Fatalf("handshake failed: a=%v b=%v", a.err, b.err)
 		}
-		defer a.conn.Close()
-		defer b.conn.Close()
+		defer func() { _ = a.conn.Close() }()
+		defer func() { _ = b.conn.Close() }()
 
 		if a.name != "hybrid+pq-id" || b.name != "hybrid+pq-id" {
 			t.Fatalf("names = (%q, %q), want hybrid+pq-id", a.name, b.name)
@@ -272,15 +272,15 @@ func TestDualModePQIdentityNegotiation(t *testing.T) {
 		if a.err != nil || b.err != nil {
 			t.Fatalf("required<->required failed: a=%v b=%v", a.err, b.err)
 		}
-		a.conn.Close()
-		b.conn.Close()
+		_ = a.conn.Close()
+		_ = b.conn.Close()
 
 		a, b = runDualHandshake(t, aEd, ModeRequired, aPQ, IdentityModeRequired, bEd, ModeRequired, bPQ, IdentityModePreferred)
 		if a.err != nil || b.err != nil {
 			t.Fatalf("required<->preferred failed: a=%v b=%v", a.err, b.err)
 		}
-		a.conn.Close()
-		b.conn.Close()
+		_ = a.conn.Close()
+		_ = b.conn.Close()
 	})
 
 	t.Run("preferred_falls_back_cleanly_with_legacy_ed25519_hybrid_peer", func(t *testing.T) {
@@ -300,8 +300,8 @@ func TestDualModePQIdentityNegotiation(t *testing.T) {
 		if nRes.err != nil || lRes.err != nil {
 			t.Fatalf("rolling-upgrade fallback failed: new=%v legacy=%v", nRes.err, lRes.err)
 		}
-		defer nRes.conn.Close()
-		defer lRes.conn.Close()
+		defer func() { _ = nRes.conn.Close() }()
+		defer func() { _ = lRes.conn.Close() }()
 
 		if nRes.name != "hybrid" {
 			t.Fatalf("new peer handshake name = %q, want hybrid (fallback)", nRes.name)
@@ -321,7 +321,7 @@ func TestDualModePQIdentityNegotiation(t *testing.T) {
 			t.Fatalf("required peer err = %v, want ErrPQIdentityRequired", a.err)
 		}
 		if b.conn != nil {
-			b.conn.Close()
+			_ = b.conn.Close()
 		}
 	})
 
@@ -345,7 +345,7 @@ func TestDualModePQIdentityNegotiation(t *testing.T) {
 		if nRes.err != nil || oldErr != nil {
 			t.Fatalf("classical fallback failed: new=%v old=%v", nRes.err, oldErr)
 		}
-		defer nRes.conn.Close()
+		defer func() { _ = nRes.conn.Close() }()
 		if nRes.name != "classical" {
 			t.Fatalf("name = %q, want classical", nRes.name)
 		}
@@ -372,7 +372,7 @@ func TestDualModePQIdentityNegotiation(t *testing.T) {
 
 	t.Run("nil_pq_key_rejected_when_pq_mode_enabled", func(t *testing.T) {
 		c1, c2 := net.Pipe()
-		defer c2.Close()
+		defer func() { _ = c2.Close() }()
 		_, _, _, err := NegotiateWithPQIdentity(c1, aEd, ModeRequired, nil, IdentityModePreferred)
 		if !errors.Is(err, ErrPQNodeKey) {
 			t.Fatalf("nil pqKey err = %v, want ErrPQNodeKey", err)
@@ -431,8 +431,8 @@ func TestTamperedPQSignatureRejectedEvenInPreferredMode(t *testing.T) {
 	if rA.err != nil || rB.err != nil {
 		t.Fatalf("KeyPath negotiation failed: a=%v b=%v", rA.err, rB.err)
 	}
-	rA.conn.Close()
-	rB.conn.Close()
+	_ = rA.conn.Close()
+	_ = rB.conn.Close()
 	if rA.name != "hybrid+pq-id" || rB.name != "hybrid+pq-id" {
 		t.Fatalf("KeyPath names = (%q, %q), want hybrid+pq-id", rA.name, rB.name)
 	}
@@ -448,7 +448,7 @@ func TestPQNodeKeySaveAsEnforces0600OnExistingFile(t *testing.T) {
 	if err := k.SaveAs(path); err != nil {
 		t.Fatalf("SaveAs: %v", err)
 	}
-	if err := os.Chmod(path, 0o644); err != nil {
+	if err := os.Chmod(path, 0o644); err != nil { // #nosec G302 -- intentionally testing SaveAs tightens loose permissions back to 0600
 		t.Fatalf("Chmod: %v", err)
 	}
 	if err := k.SaveAs(path); err != nil {
