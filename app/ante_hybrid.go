@@ -14,6 +14,8 @@ import (
 
 	"github.com/fluentum-chain/fluentum/crypto/hybrid"
 	hybridkeys "github.com/fluentum-chain/fluentum/crypto/keys/hybrid"
+	purepqkeys "github.com/fluentum-chain/fluentum/crypto/keys/purepq"
+	"github.com/fluentum-chain/fluentum/crypto/purepq"
 )
 
 const (
@@ -32,17 +34,26 @@ const (
 func init() {
 	// Gas simulation prices an incomplete signature by amino-encoding a
 	// placeholder. The SDK placeholder is 64 bytes, and the default gas
-	// adjustment is 1.0, so a stored hybrid key has to be priced at the
-	// real signature length.
+	// adjustment is 1.0, so a stored hybrid or pure ML-DSA-65 key has to
+	// be priced at the real signature length.
 	ante.SimulationSignature = hybridSimulationSignature
 }
 
 func hybridSimulationSignature(pubkey cryptotypes.PubKey) []byte {
-	key, ok := pubkey.(*hybridkeys.PubKey)
-	if !ok || key == nil || key.Type() != hybrid.KeyType {
+	switch key := pubkey.(type) {
+	case *hybridkeys.PubKey:
+		if key == nil || key.Type() != hybrid.KeyType {
+			return nil
+		}
+		return make([]byte, hybrid.SignatureSize)
+	case *purepqkeys.PubKey:
+		if key == nil || key.Type() != purepq.KeyType {
+			return nil
+		}
+		return make([]byte, purepq.SignatureSize)
+	default:
 		return nil
 	}
-	return make([]byte, hybrid.SignatureSize)
 }
 
 type hasPublicKeys interface {
@@ -57,8 +68,9 @@ type accountPubKeys interface {
 	GetPubKey(ctx context.Context, addr sdk.AccAddress) (cryptotypes.PubKey, error)
 }
 
-// accountPubKeyDecorator accepts a secp256k1 account key or a hybrid
-// Ed25519 + ML-DSA-65 account key. Every other concrete type is rejected.
+// accountPubKeyDecorator accepts a secp256k1 account key, a hybrid
+// Ed25519 + ML-DSA-65 account key (scheme 1), or a pure ML-DSA-65 account
+// key (scheme 2). Every other concrete type is rejected.
 // A key attached to the transaction is checked directly. When the
 // transaction omits the key, the account's stored key is checked instead.
 //
@@ -108,15 +120,22 @@ func (d accountPubKeyDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate 
 	return next(ctx, tx, simulate)
 }
 
-// requireAccountPubKey admits the two account key types. Hybrid keys are
-// parsed before they are stored. A secp256k1 key must be the SDK account
-// key, 33 bytes, and not another algorithm that reuses the name.
+// requireAccountPubKey admits secp256k1, hybrid (scheme 1), and pure ML-DSA-65
+// (scheme 2) account keys. Hybrid and pure PQ keys are parsed before they are
+// stored. A secp256k1 key must be the SDK account key, 33 bytes, and not
+// another algorithm that reuses the name.
 func requireAccountPubKey(key cryptotypes.PubKey) error {
 	if key == nil {
 		return fmt.Errorf("signer has no public key")
 	}
 	if _, ok := key.(*hybridkeys.PubKey); ok && key.Type() == hybrid.KeyType {
 		if err := hybrid.ParsePublicKey(key.Bytes()); err != nil {
+			return err
+		}
+		return nil
+	}
+	if _, ok := key.(*purepqkeys.PubKey); ok && key.Type() == purepq.KeyType {
+		if err := purepq.ParsePublicKey(key.Bytes()); err != nil {
 			return err
 		}
 		return nil
@@ -138,6 +157,10 @@ func isStandardSecp256k1AccountKey(key cryptotypes.PubKey) bool {
 func hybridSigGasConsumer(meter storetypes.GasMeter, sig signing.SignatureV2, params authtypes.Params) error {
 	if _, ok := sig.PubKey.(*hybridkeys.PubKey); ok {
 		meter.ConsumeGas(params.SigVerifyCostED25519+params.SigVerifyCostMlDsa65, "ante verify: "+hybrid.KeyType)
+		return nil
+	}
+	if _, ok := sig.PubKey.(*purepqkeys.PubKey); ok {
+		meter.ConsumeGas(params.SigVerifyCostMlDsa65, "ante verify: "+purepq.KeyType)
 		return nil
 	}
 	return ante.DefaultSigVerificationGasConsumer(meter, sig, params)
