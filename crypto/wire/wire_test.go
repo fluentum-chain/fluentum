@@ -13,6 +13,8 @@ import (
 	"github.com/fluentum-chain/fluentum/crypto/cometkey"
 	"github.com/fluentum-chain/fluentum/crypto/hybrid"
 	hybridkeys "github.com/fluentum-chain/fluentum/crypto/keys/hybrid"
+	purepqkeys "github.com/fluentum-chain/fluentum/crypto/keys/purepq"
+	"github.com/fluentum-chain/fluentum/crypto/purepq"
 )
 
 func TestConsensusKeyCrossesTheHooks(t *testing.T) {
@@ -66,6 +68,54 @@ func TestConsensusKeyCrossesTheHooks(t *testing.T) {
 	}
 }
 
+func TestPurePQConsensusKeyCrossesTheHooks(t *testing.T) {
+	priv, err := cometkey.GeneratePure(bytes.Repeat([]byte{7}, purepq.SeedSize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := priv.PubKey()
+	encoded, err := cryptoenc.PubKeyToProto(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(encoded.GetHybridEd25519Mldsa65()) != purepq.PublicKeySize {
+		t.Fatalf("proto field len = %d, want %d", len(encoded.GetHybridEd25519Mldsa65()), purepq.PublicKeySize)
+	}
+	raw, err := encoded.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded cmtprotocrypto.PublicKey
+	if err := decoded.Unmarshal(raw); err != nil {
+		t.Fatal(err)
+	}
+	back, err := cryptoenc.PubKeyFromProto(decoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pub.Equals(back) || back.Type() != purepq.KeyType {
+		t.Fatalf("pure comet public key did not round-trip: type=%q", back.Type())
+	}
+
+	sdkKey := &purepqkeys.PubKey{Key: append([]byte(nil), pub.Bytes()...)}
+	sdkProto, err := cryptocodec.ToCmtProtoPublicKey(sdkKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sdkBack, err := cryptocodec.FromCmtProtoPublicKey(sdkProto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sdkKey.Equals(sdkBack) || sdkBack.Type() != purepq.KeyType {
+		t.Fatalf("pure sdk public key did not round-trip: type=%q", sdkBack.Type())
+	}
+
+	generated, ok, err := genutil.ExtraValidatorPrivKey(purepq.KeyType, "")
+	if err != nil || !ok || generated == nil || generated.Type() != purepq.KeyType {
+		t.Fatalf("pure consensus generator ok=%v err=%v key=%v", ok, err, generated)
+	}
+}
+
 func TestToSDKProtoRejectsBadPublicKeys(t *testing.T) {
 	priv, err := cometkey.Generate(bytes.Repeat([]byte{5}, hybrid.SeedSize))
 	if err != nil {
@@ -82,6 +132,26 @@ func TestToSDKProtoRejectsBadPublicKeys(t *testing.T) {
 			_, err := cryptocodec.ToCmtProtoPublicKey(&hybridkeys.PubKey{Key: raw})
 			if err == nil {
 				t.Fatal("public key accepted")
+			}
+		})
+	}
+
+	purePriv, err := cometkey.GeneratePure(bytes.Repeat([]byte{7}, purepq.SeedSize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pureValid := purePriv.PubKey().Bytes()
+	pureBadScheme := append([]byte(nil), pureValid...)
+	pureBadScheme[1] = 99
+	for name, raw := range map[string][]byte{
+		"pure-bad-scheme": pureBadScheme,
+		"pure-bad-length": pureValid[:len(pureValid)-1],
+		"pure-hybrid-key": valid,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := cryptocodec.ToCmtProtoPublicKey(&purepqkeys.PubKey{Key: raw})
+			if err == nil {
+				t.Fatal("bad pure public key accepted")
 			}
 		})
 	}
