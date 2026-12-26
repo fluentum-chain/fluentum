@@ -97,6 +97,7 @@ import (
 	upgradetypes "github.com/cosmos/cosmos-sdk/x/upgrade/types"
 
 	hybridkeys "github.com/fluentum-chain/fluentum/crypto/keys/hybrid"
+	purepqkeys "github.com/fluentum-chain/fluentum/crypto/keys/purepq"
 	_ "github.com/fluentum-chain/fluentum/crypto/wire"
 )
 
@@ -187,6 +188,8 @@ func NewFluentumApp(
 	std.RegisterInterfaces(interfaceRegistry)
 	hybridkeys.RegisterLegacyAminoCodec(legacyAmino)
 	hybridkeys.RegisterInterfaces(interfaceRegistry)
+	purepqkeys.RegisterLegacyAminoCodec(legacyAmino)
+	purepqkeys.RegisterInterfaces(interfaceRegistry)
 
 	bApp := baseapp.NewBaseApp(AppName, logger, db, txConfig.TxDecoder(), baseAppOptions...)
 	bApp.SetVersion(version.Version)
