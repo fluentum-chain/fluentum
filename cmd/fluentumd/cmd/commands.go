@@ -19,6 +19,7 @@ import (
 	"github.com/cosmos/cosmos-sdk/client/pruning"
 	"github.com/cosmos/cosmos-sdk/client/rpc"
 	"github.com/cosmos/cosmos-sdk/client/snapshot"
+	"github.com/cosmos/cosmos-sdk/crypto/hd"
 	"github.com/cosmos/cosmos-sdk/server"
 	servertypes "github.com/cosmos/cosmos-sdk/server/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -44,7 +45,7 @@ func initRootCmd(rootCmd *cobra.Command, txConfig client.TxConfig, basicManager 
 	initCmd.PreRunE = rejectNonHybridConsensus
 
 	keysCmd := keys.Commands()
-	setHybridKeyTypeDefault(keysCmd)
+	setDefaultAccountKeyType(keysCmd)
 
 	rootCmd.AddCommand(
 		initCmd,
@@ -76,13 +77,17 @@ func rejectNonHybridConsensus(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
-func setHybridKeyTypeDefault(cmd *cobra.Command) {
+// setDefaultAccountKeyType makes new software keys secp256k1 unless the
+// operator passes --key-type hybrid_ed25519_ml_dsa_65. It does not rewrite
+// a key that is already in the keyring.
+func setDefaultAccountKeyType(cmd *cobra.Command) {
 	if flag := cmd.Flags().Lookup("key-type"); flag != nil {
-		flag.DefValue = hybrid.KeyType
-		_ = flag.Value.Set(hybrid.KeyType)
+		flag.DefValue = string(hd.Secp256k1Type)
+		_ = flag.Value.Set(string(hd.Secp256k1Type))
+		flag.Usage = "signing algorithm for a new key (secp256k1, or hybrid_ed25519_ml_dsa_65)"
 	}
 	for _, child := range cmd.Commands() {
-		setHybridKeyTypeDefault(child)
+		setDefaultAccountKeyType(child)
 	}
 }
 

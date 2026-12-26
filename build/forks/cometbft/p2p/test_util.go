@@ -241,7 +241,7 @@ func testPeerConn(
 	}
 
 	// Encrypt connection
-	conn, err = upgradeSecretConn(conn, cfg.HandshakeTimeout, ourNodePrivKey)
+	conn, err = upgradeSecretConn(conn, cfg.HandshakeTimeout, ourNodePrivKey, cfg.Handshake)
 	if err != nil {
 		return pc, fmt.Errorf("error creating peer: %w", err)
 	}

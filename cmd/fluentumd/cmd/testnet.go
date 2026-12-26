@@ -36,6 +36,7 @@ import (
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 
 	"github.com/fluentum-chain/fluentum/app"
+	"github.com/fluentum-chain/fluentum/crypto/hybrid"
 )
 
 const (
@@ -93,8 +94,9 @@ Example:
 	cmd.Flags().Bool(flagSingleHost, false, "run every validator on 127.0.0.1 with distinct ports")
 	cmd.Flags().String(server.FlagMinGasPrices, "0"+app.BaseDenom, "minimum gas prices written to app.toml")
 	cmd.Flags().String(flags.FlagKeyringBackend, flags.DefaultKeyringBackend, "keyring backend (use test for a local devnet)")
-	cmd.Flags().String(flags.FlagKeyType, string(hd.Secp256k1Type), "account key algorithm")
-	cmd.Flags().String(genutilcli.FlagConsensusKeyAlgo, cmttypes.ABCIPubKeyTypeEd25519, "consensus key algorithm (ed25519 or ml_dsa_65)")
+	cmd.Flags().String(flags.FlagKeyType, string(hd.Secp256k1Type), "account key algorithm (secp256k1, or hybrid_ed25519_ml_dsa_65)")
+	cmd.Flags().String(genutilcli.FlagConsensusKeyAlgo, hybrid.KeyType, "consensus key algorithm")
+	cmd.PreRunE = rejectNonHybridConsensus
 	cmd.Flags().String(flagStakingDenom, sdk.DefaultBondDenom, "bond denomination")
 	cmd.Flags().Duration(flagCommitTimeout, time.Second, "consensus timeout_commit")
 	return cmd
@@ -192,7 +194,7 @@ func initTestnetFiles(
 		}
 		genFiles[i] = nodeConfig.GenesisFile()
 
-		kb, err := keyring.New(sdk.KeyringServiceName(), args.keyringBackend, nodeDir, inBuf, clientCtx.Codec)
+		kb, err := keyring.New(sdk.KeyringServiceName(), args.keyringBackend, nodeDir, inBuf, clientCtx.Codec, clientCtx.KeyringOptions...)
 		if err != nil {
 			_ = os.RemoveAll(args.outputDir)
 			return err
@@ -392,8 +394,8 @@ func initGenFiles(
 
 	appGenesis := genutiltypes.NewAppGenesisWithVersion(args.chainID, appGenStateJSON)
 	appGenesis.Consensus.Params = cmttypes.DefaultConsensusParams()
-	// Phase 1 keeps the default ed25519 set unless the operator passes
-	// --consensus-key-algo ml_dsa_65. A mixed list is a later, explicit edit.
+	// Consensus stays the hybrid scheme. Account keys are selected
+	// separately and default to secp256k1.
 	appGenesis.Consensus.Params.Validator.PubKeyTypes = []string{args.consensusKeyAlgo}
 
 	for _, genFile := range genFiles {

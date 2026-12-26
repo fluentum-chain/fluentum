@@ -22,7 +22,7 @@ func TestNamingConstants(t *testing.T) {
 	if ChainIDLocal != "fluentum-local-1" || ChainIDTestnet != "fluentum-testnet-1" {
 		t.Fatalf("chain ids %s %s", ChainIDLocal, ChainIDTestnet)
 	}
-	if BIP44CoinType != 4400 {
+	if BIP44CoinType != 118 {
 		t.Fatalf("bip44 coin type %d", BIP44CoinType)
 	}
 	cfg := sdk.GetConfig()
@@ -32,7 +32,7 @@ func TestNamingConstants(t *testing.T) {
 	if cfg.GetPurpose() != 44 {
 		t.Fatalf("bip44 purpose %d", cfg.GetPurpose())
 	}
-	wantPath := "m/44'/4400'/0'/0/0"
+	wantPath := "m/44'/118'/0'/0/0"
 	if cfg.GetFullBIP44Path() != wantPath {
 		t.Fatalf("bip44 path %s", cfg.GetFullBIP44Path())
 	}

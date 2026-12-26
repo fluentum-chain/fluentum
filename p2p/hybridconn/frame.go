@@ -87,7 +87,7 @@ func readFrame(r io.Reader, want int) ([]byte, error) {
 	}
 	n := binary.BigEndian.Uint32(nbuf[:])
 	if n != uint32(want) { //nolint:gosec // G115: want is capped above
-		return nil, fmt.Errorf("%w: frame length %d", ErrFormat, n)
+		return nil, fmt.Errorf("%w: %w", ErrFormat, errUnexpectedFrameLength)
 	}
 	buf := make([]byte, want)
 	if _, err := io.ReadFull(r, buf); err != nil {

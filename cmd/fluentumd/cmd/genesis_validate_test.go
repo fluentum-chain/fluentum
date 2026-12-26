@@ -12,13 +12,13 @@ import (
 	dbm "github.com/cosmos/cosmos-db"
 
 	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
+	sdked "github.com/cosmos/cosmos-sdk/crypto/keys/ed25519"
 	sdksecp "github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 
 	"github.com/fluentum-chain/fluentum/app"
-	"github.com/fluentum-chain/fluentum/crypto/hybrid"
 	hybridkeys "github.com/fluentum-chain/fluentum/crypto/keys/hybrid"
 )
 
@@ -41,9 +41,14 @@ func TestGenesisValidateCommand(t *testing.T) {
 	}
 
 	writeAccount(t, genesis, sdksecp.GenPrivKey().PubKey())
+	if err := validateGenesis(home, genesis); err != nil {
+		t.Fatalf("secp256k1 account: %v", err)
+	}
+
+	writeAccount(t, genesis, sdked.GenPrivKey().PubKey())
 	err = validateGenesis(home, genesis)
-	if err == nil || !strings.Contains(err.Error(), hybrid.KeyType) {
-		t.Fatalf("classical account accepted: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "not an account key") {
+		t.Fatalf("ed25519 account accepted: %v", err)
 	}
 }
 

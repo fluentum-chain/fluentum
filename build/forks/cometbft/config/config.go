@@ -617,6 +617,14 @@ type P2PConfig struct {
 	// Toggle to disable guard against peers connecting from the same ip.
 	AllowDuplicateIP bool `mapstructure:"allow_duplicate_ip"`
 
+	// Handshake selects the peer connection handshake.
+	// "classical" is X25519 with the Ed25519 node key.
+	// "hybrid-preferred" uses ML-KEM-768 with X25519 when the peer
+	// offers it, and the classical handshake otherwise.
+	// "hybrid-required" refuses a peer that does not offer ML-KEM-768.
+	// An empty value means classical. Node ids are unchanged.
+	Handshake string `mapstructure:"handshake"`
+
 	// Peer connection configuration.
 	HandshakeTimeout time.Duration `mapstructure:"handshake_timeout"`
 	DialTimeout      time.Duration `mapstructure:"dial_timeout"`
@@ -721,6 +729,7 @@ func DefaultP2PConfig() *P2PConfig {
 		SeedMode:                     false,
 		AllowDuplicateIP:             false,
 		HandshakeTimeout:             20 * time.Second,
+		Handshake:                    "classical",
 		DialTimeout:                  3 * time.Second,
 		TestDialFail:                 false,
 		TestFuzz:                     false,
@@ -764,6 +773,11 @@ func (cfg *P2PConfig) ValidateBasic() error {
 	}
 	if cfg.RecvRate < 0 {
 		return cmterrors.ErrNegativeField{Field: "recv_rate"}
+	}
+	switch cfg.Handshake {
+	case "", "classical", "hybrid-preferred", "hybrid-required":
+	default:
+		return fmt.Errorf("unknown p2p handshake %q", cfg.Handshake)
 	}
 	if cfg.LibP2PEnabled() {
 		return cfg.LibP2PConfig.ValidateBasic()

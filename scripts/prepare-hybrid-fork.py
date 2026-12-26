@@ -8,7 +8,8 @@ FLUENTUM_REGENERATE_FORKS=1 copies v0.40.0 and v0.55.1 and applies the
 hybrid key patch again. That writes the trees. It does not rewrite the
 checksum file. The patch adds one consensus public key field, three
 consensus hook variables, and a simulation-signature hook. It does not
-change the stock key types.
+change the stock key types. The committed tree also carries the p2p
+handshake mode wiring. Regenerate does not replay that wiring.
 """
 
 from __future__ import annotations
