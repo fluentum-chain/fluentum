@@ -1,0 +1,272 @@
+package hybridconn
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"io"
+	"testing"
+	"time"
+
+	"github.com/cometbft/cometbft/crypto/ed25519"
+	cmtconn "github.com/cometbft/cometbft/p2p/conn"
+	"github.com/cosmos/gogoproto/proto"
+	gogotypes "github.com/cosmos/gogoproto/types"
+
+	cmtcfg "github.com/cometbft/cometbft/config"
+)
+
+func TestHandshakeConfigDefaultsToClassical(t *testing.T) {
+	cfg := cmtcfg.DefaultConfig()
+	if cfg.P2P.Handshake != ModeClassical {
+		t.Fatalf("default handshake %q", cfg.P2P.Handshake)
+	}
+	if err := cfg.P2P.ValidateBasic(); err != nil {
+		t.Fatal(err)
+	}
+	cfg.P2P.Handshake = ""
+	if err := cfg.P2P.ValidateBasic(); err != nil {
+		t.Fatal(err)
+	}
+	cfg.P2P.Handshake = ModePreferred
+	if err := cfg.P2P.ValidateBasic(); err != nil {
+		t.Fatal(err)
+	}
+	cfg.P2P.Handshake = ModeRequired
+	if err := cfg.P2P.ValidateBasic(); err != nil {
+		t.Fatal(err)
+	}
+	cfg.P2P.Handshake = "hybrid"
+	if err := cfg.P2P.ValidateBasic(); err == nil {
+		t.Fatal("unknown handshake was accepted")
+	}
+}
+
+func TestClassicalParserIgnoresEncapsulationKey(t *testing.T) {
+	var x [32]byte
+	x[0] = 9
+	ek := bytes.Repeat([]byte{0x11}, 1184)
+	body := encodeProtoOffer(&x, ek)
+	var msg gogotypes.BytesValue
+	if err := proto.Unmarshal(body, &msg); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(msg.Value, x[:]) {
+		t.Fatalf("classical parse got %x", msg.Value)
+	}
+}
+
+func TestPreferredConnectsToClassical(t *testing.T) {
+	left, right := netPipe(t)
+	classicalKey := ed25519.GenPrivKey()
+	preferredKey := ed25519.GenPrivKey()
+	errc := make(chan error, 1)
+	var classical *cmtconn.SecretConnection
+	go func() {
+		sc, err := cmtconn.MakeSecretConnection(left, classicalKey)
+		classical = sc
+		errc <- err
+	}()
+	negotiated, pub, name, err := Negotiate(right, preferredKey, ModePreferred)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = negotiated.Close() })
+	if err := <-errc; err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = classical.Close() })
+	if name != "classical" || negotiated.(interface{ HandshakeName() string }).HandshakeName() != "classical" {
+		t.Fatalf("preferred side used %q", name)
+	}
+	if classical.HandshakeName() != "classical" {
+		t.Fatal(classical.HandshakeName())
+	}
+	if !bytes.Equal(pub.Bytes(), classicalKey.PubKey().Bytes()) {
+		t.Fatal("preferred accepted a node key other than the classical peer")
+	}
+	if !bytes.Equal(classical.RemotePubKey().Bytes(), preferredKey.PubKey().Bytes()) {
+		t.Fatal("classical accepted a node key other than the preferred peer")
+	}
+	readc := make(chan []byte, 1)
+	go func() {
+		buf := make([]byte, 8)
+		if _, err := io.ReadFull(classical, buf); err != nil {
+			t.Errorf("read: %v", err)
+		}
+		readc <- buf
+	}()
+	if _, err := negotiated.Write([]byte("still-up")); err != nil {
+		t.Fatal(err)
+	}
+	if string(<-readc) != "still-up" {
+		t.Fatal("payload mismatch")
+	}
+}
+
+func TestPreferredConnectsToPreferredAsHybrid(t *testing.T) {
+	assertHybridPair(t, ModePreferred, ModePreferred)
+}
+
+func TestPreferredConnectsToRequiredAsHybrid(t *testing.T) {
+	assertHybridPair(t, ModePreferred, ModeRequired)
+}
+
+func TestRequiredRefusesClassical(t *testing.T) {
+	left, right := netPipe(t)
+	errc := make(chan error, 1)
+	go func() {
+		_, err := cmtconn.MakeSecretConnection(left, ed25519.GenPrivKey())
+		errc <- err
+	}()
+	_, _, _, err := Negotiate(right, ed25519.GenPrivKey(), ModeRequired)
+	if !errors.Is(err, ErrClassicalPeer) {
+		t.Fatalf("required: %v", err)
+	}
+	select {
+	case other := <-errc:
+		if other == nil {
+			t.Fatal("classical peer completed a required-only handshake")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("classical peer did not fail")
+	}
+}
+
+func TestOneWayStripReportsModeMismatch(t *testing.T) {
+	left, right := netPipe(t)
+	errc := make(chan error, 1)
+	go func() {
+		_, _, _, err := Negotiate(&stripFirstEncapsulationKey{ReadWriteCloser: left}, ed25519.GenPrivKey(), ModePreferred)
+		errc <- err
+	}()
+	_, _, _, err := Negotiate(right, ed25519.GenPrivKey(), ModePreferred)
+	if err == nil {
+		t.Fatal("peer completed after a one-way strip")
+	}
+	stripped := <-errc
+	if !errors.Is(stripped, ErrModeMismatch) {
+		t.Fatalf("side that still saw the encapsulation key: %v", stripped)
+	}
+	if stringsContainsFrameLength(stripped) {
+		t.Fatalf("mode mismatch still reports a frame length: %v", stripped)
+	}
+}
+
+func stringsContainsFrameLength(err error) bool {
+	return err != nil && bytes.Contains([]byte(err.Error()), []byte("frame length"))
+}
+
+type stripFirstEncapsulationKey struct {
+	io.ReadWriteCloser
+	writes int
+}
+
+func (s *stripFirstEncapsulationKey) Write(p []byte) (int, error) {
+	s.writes++
+	if s.writes == 1 {
+		if stripped, ok := stripEncapsulationKey(p); ok {
+			if _, err := s.ReadWriteCloser.Write(stripped); err != nil {
+				return 0, err
+			}
+			return len(p), nil
+		}
+	}
+	return s.ReadWriteCloser.Write(p)
+}
+
+func stripEncapsulationKey(frame []byte) ([]byte, bool) {
+	length, n := binary.Uvarint(frame)
+	if n <= 0 || n > len(frame) || length > uint64(len(frame)-n) { //nolint:gosec // G115: n is a varint prefix of this test frame
+		return nil, false
+	}
+	body := frame[n : n+int(length)] //nolint:gosec // G115: length was bounded by the remaining frame
+	xPub, ek, err := parseProtoOffer(body)
+	if err != nil || len(ek) == 0 {
+		return nil, false
+	}
+	payload := encodeProtoOffer(&xPub, nil)
+	var prefix [binary.MaxVarintLen64]byte
+	pn := binary.PutUvarint(prefix[:], uint64(len(payload)))
+	out := append(append([]byte{}, prefix[:pn]...), payload...)
+	return out, true
+}
+
+func TestNegotiatedTamperedTranscriptFails(t *testing.T) {
+	left, right := netPipe(t)
+	errc := make(chan error, 1)
+	go func() {
+		_, _, _, err := Negotiate(left, ed25519.GenPrivKey(), ModePreferred)
+		errc <- err
+	}()
+	flipped := &flipSecondWrite{ReadWriteCloser: right}
+	_, _, _, err := Negotiate(flipped, ed25519.GenPrivKey(), ModePreferred)
+	if err == nil {
+		t.Fatal("tampered transcript completed")
+	}
+	other := <-errc
+	if other == nil {
+		t.Fatal("peer accepted a tampered transcript")
+	}
+}
+
+func assertHybridPair(t *testing.T, leftMode, rightMode string) {
+	t.Helper()
+	left, right := netPipe(t)
+	leftKey := ed25519.GenPrivKey()
+	rightKey := ed25519.GenPrivKey()
+	type done struct {
+		conn *Conn
+		name string
+		err  error
+	}
+	leftc := make(chan done, 1)
+	go func() {
+		c, _, name, err := Negotiate(left, leftKey, leftMode)
+		var hc *Conn
+		if c != nil {
+			hc, _ = c.(*Conn)
+		}
+		leftc <- done{conn: hc, name: name, err: err}
+	}()
+	rightConn, rightPub, rightName, err := Negotiate(right, rightKey, rightMode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = rightConn.Close() })
+	got := <-leftc
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	t.Cleanup(func() { _ = got.conn.Close() })
+	if got.name != "hybrid" || rightName != "hybrid" {
+		t.Fatalf("names %q %q", got.name, rightName)
+	}
+	if got.conn.HandshakeName() != "hybrid" || got.conn.RemotePubKey().Type() != nodeKeyType {
+		t.Fatal("left connection did not report the hybrid node key")
+	}
+	rightHybrid, ok := rightConn.(*Conn)
+	if !ok || rightHybrid.HandshakeName() != "hybrid" {
+		t.Fatalf("right connection type %T", rightConn)
+	}
+	if !bytes.Equal(got.conn.RemotePubKey().Bytes(), rightKey.PubKey().Bytes()) {
+		t.Fatal("left accepted a node key other than the right node key")
+	}
+	if !bytes.Equal(rightPub.Bytes(), leftKey.PubKey().Bytes()) {
+		t.Fatal("right accepted a node key other than the left node key")
+	}
+	readc := make(chan []byte, 1)
+	go func() {
+		buf := make([]byte, 9)
+		if _, err := io.ReadFull(got.conn, buf); err != nil {
+			t.Errorf("read: %v", err)
+		}
+		readc <- buf
+	}()
+	if _, err := rightConn.Write([]byte("hybrid-ok")); err != nil {
+		t.Fatal(err)
+	}
+	if string(<-readc) != "hybrid-ok" {
+		t.Fatal("payload mismatch")
+	}
+}

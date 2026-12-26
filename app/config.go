@@ -31,9 +31,12 @@ const (
 	// ChainIDTestnet is the chain id of the live private testnet.
 	ChainIDTestnet = "fluentum-testnet-1"
 
-	// BIP44CoinType is the BIP-44 coin type for account HD derivation.
-	// SLIP-44 coin type 4400 is registered as FLUM. The display ticker is FLUM.
-	BIP44CoinType = 4400
+	// BIP44CoinType is the BIP-44 coin type for new account HD derivation.
+	// 118 is the Cosmos coin type Keplr and Leap use when a chain registry
+	// entry does not override it. SLIP-44 coin type 4400 remains registered
+	// as FLUM. A key already stored in a keyring is not re-derived. Recover
+	// a mnemonic that was derived on 4400 with --coin-type 4400.
+	BIP44CoinType = 118
 
 	// Bech32 prefixes derived from AccountAddrPrefix with the SDK parts
 	// pub, val, oper, and cons.

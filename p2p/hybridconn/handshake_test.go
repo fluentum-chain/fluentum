@@ -328,7 +328,7 @@ func TestTranscriptVector(t *testing.T) {
 	}
 }
 
-func TestPackageIsNotCalledByTheLiveNode(t *testing.T) {
+func TestDefaultPathStaysClassical(t *testing.T) {
 	root := moduleRoot(t)
 	live := []string{
 		"build/forks/cometbft/p2p/transport.go",
@@ -358,8 +358,8 @@ func TestPackageIsNotCalledByTheLiveNode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(peer), "*cmtconn.SecretConnection") {
-		t.Fatal("peer id no longer requires *SecretConnection")
+	if !strings.Contains(string(peer), "remoteKeyed") {
+		t.Fatal("peer id no longer accepts an authenticated connection")
 	}
 	for _, rel := range []string{
 		"build/forks/cometbft/privval/socket_listeners.go",
@@ -394,7 +394,7 @@ func TestPackageIsNotCalledByTheLiveNode(t *testing.T) {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		if strings.HasPrefix(rel, "p2p/hybridconn/") {
+		if strings.HasPrefix(rel, "p2p/hybridconn/") || strings.HasPrefix(rel, "p2p/install/") {
 			return nil
 		}
 		body, err := os.ReadFile(path) //nolint:gosec // G304: path is a file in this repo

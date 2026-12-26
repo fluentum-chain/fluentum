@@ -7,6 +7,9 @@ import (
 	"github.com/fluentum-chain/fluentum/app"
 	"github.com/fluentum-chain/fluentum/cmd/fluentumd/cmd"
 
+	// Register the hybrid peer handshake. The default config stays classical.
+	_ "github.com/fluentum-chain/fluentum/p2p/install"
+
 	svrcmd "github.com/cosmos/cosmos-sdk/server/cmd"
 )
 

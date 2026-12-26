@@ -1,5 +1,11 @@
 # ML-DSA-65 later, not in Phase 1
 
+This file describes the Phase 1 binary. The chain that runs now uses
+hybrid Ed25519 and ML-DSA-65 consensus keys (ADR 0004). Account keys
+default to secp256k1, with the hybrid account type as an opt-in
+(ADR 0007). The notes below are not the current consensus or account
+rule.
+
 Phase 1 consensus keys are ed25519. This binary is Cosmos SDK v0.55.1 and
 CometBFT v0.40.0, which already know NIST ML-DSA-65 (FIPS 204) as an opt-in
 validator key type. Turning it on is a chain parameter change, not a code

@@ -1475,6 +1475,7 @@ func (cs *State) enterPrevoteWait(height int64, round int32) {
 // Enter: +2/3 precomits for block or nil.
 // Lock & precommit the ProposalBlock if we have enough prevotes for it (a POL in this round)
 // else, unlock an existing lock and precommit nil if +2/3 of prevotes were nil,
+// else, precommit a block that already has +2/3 precommits when we hold it and are not locked on something else,
 // else, precommit nil otherwise.
 func (cs *State) enterPrecommit(height int64, round int32) {
 	logger := cs.Logger.With("height", height, "round", round)
@@ -1498,8 +1499,13 @@ func (cs *State) enterPrecommit(height int64, round int32) {
 	// check for a polka
 	blockID, ok := cs.Votes.Prevotes(round).TwoThirdsMajority()
 
-	// If we don't have a polka, we must precommit nil.
+	// If we don't have a polka, we must precommit nil, unless a +2/3 precommit
+	// for a block we already hold stands in for that polka. See
+	// precommitFromPrecommitMajority for the safety argument.
 	if !ok {
+		if cs.precommitFromPrecommitMajority(round, logger) {
+			return
+		}
 		if cs.LockedBlock != nil {
 			logger.Debug("precommit step; no +2/3 prevotes during enterPrecommit while we are locked; precommitting nil")
 		} else {
@@ -1595,6 +1601,100 @@ func (cs *State) enterPrecommit(height int64, round int32) {
 	}
 
 	cs.signAddVote(cmtproto.PrecommitType, nil, types.PartSetHeader{}, nil)
+}
+
+// precommitFromPrecommitMajority locks and precommits the block that already
+// has a +2/3 precommit in this round, when this validator never saw the
+// prevote polka. It returns false when the caller must precommit nil. The
+// lock is left unchanged in that case.
+//
+// Safety, assuming fewer than 1/3 of the voting power is Byzantine:
+//
+//   - A correct validator precommits a block only after it has seen a prevote
+//     polka for that block in the same round. Byzantine voting power alone
+//     cannot reach a +2/3 precommit. So the first correct precommit for B in
+//     round R still requires a real polka for B, and every later correct
+//     validator that precommits B because it saw those precommits is voting
+//     for a value that polka already chose. Two values still cannot both have
+//     a polka in one round.
+//   - The vote signed here is the same vote the prevote-polka rule would
+//     sign. It is one precommit for this height and round. enterPrecommit
+//     does not run again once the step is Precommit, and the privval
+//     LastSignState rejects a second precommit with different bytes.
+//   - Unlocking still requires the prevote polka itself. A precommit majority
+//     for a different block does not move an existing lock, so this is not an
+//     amnesia unlock. The height then commits on the precommit quorum anyway.
+//   - The block is signed only when we hold it and ValidateBlock accepts it,
+//     which is the same check as the prevote-polka path.
+//
+// ValidRound is intentionally not updated. A later proposal's POLRound has to
+// be backed by prevotes this process actually has; the precommits only prove
+// those prevotes existed somewhere else.
+func (cs *State) precommitFromPrecommitMajority(round int32, logger log.Logger) bool {
+	blockID, ok := cs.Votes.Precommits(round).TwoThirdsMajority()
+	if !ok || len(blockID.Hash) == 0 {
+		return false
+	}
+
+	// A different lock means we have not seen the prevote justification that
+	// Tendermint requires before unlocking. Precommit nil and keep the lock.
+	if cs.LockedBlock != nil && !cs.LockedBlock.HashesTo(blockID.Hash) {
+		logger.Debug(
+			"precommit step; +2/3 precommits for a block other than our lock; precommitting nil",
+			"locked_round", cs.LockedRound,
+			"locked_hash", log.NewLazyBlockHash(cs.LockedBlock),
+			"precommit_hash", blockID.Hash,
+		)
+		return false
+	}
+
+	block, parts := cs.blockForPrecommitMajority(blockID)
+	if block == nil {
+		logger.Debug(
+			"precommit step; +2/3 precommits for a block we do not have; precommitting nil",
+			"block_id", blockID,
+		)
+		return false
+	}
+
+	if err := cs.blockExec.ValidateBlock(cs.state, block); err != nil {
+		// Same failure as +2/3 prevoting an invalid block: correct validators
+		// would not have precommitted it.
+		panic(fmt.Sprintf("precommit step; +2/3 precommitted an invalid block: %v", err))
+	}
+
+	relock := cs.LockedBlock.HashesTo(blockID.Hash)
+	cs.LockedRound = round
+	cs.LockedBlock = block
+	cs.LockedBlockParts = parts
+
+	if relock {
+		logger.Debug("precommit step; +2/3 precommits for locked block; relocking", "hash", blockID.Hash)
+		if err := cs.eventBus.PublishEventRelock(cs.RoundStateEvent()); err != nil {
+			logger.Error("failed publishing event relock", "err", err)
+		}
+	} else {
+		logger.Debug("precommit step; +2/3 precommits for proposal block; locking", "hash", blockID.Hash)
+		if err := cs.eventBus.PublishEventLock(cs.RoundStateEvent()); err != nil {
+			logger.Error("failed publishing event lock", "err", err)
+		}
+	}
+
+	cs.signAddVote(cmtproto.PrecommitType, blockID.Hash, blockID.PartSetHeader, block)
+	return true
+}
+
+// blockForPrecommitMajority returns the block and part set we already hold
+// for blockID. The part-set header has to match the precommit BlockID, not
+// only the hash.
+func (cs *State) blockForPrecommitMajority(blockID types.BlockID) (*types.Block, *types.PartSet) {
+	if cs.ProposalBlock.HashesTo(blockID.Hash) && cs.ProposalBlockParts.HasHeader(blockID.PartSetHeader) {
+		return cs.ProposalBlock, cs.ProposalBlockParts
+	}
+	if cs.LockedBlock.HashesTo(blockID.Hash) && cs.LockedBlockParts.HasHeader(blockID.PartSetHeader) {
+		return cs.LockedBlock, cs.LockedBlockParts
+	}
+	return nil, nil
 }
 
 // Enter: any +2/3 precommits for next round.

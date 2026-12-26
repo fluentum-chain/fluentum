@@ -26,10 +26,12 @@ func (Algo) Generate() hd.GenerateFn {
 	}
 }
 
-// KeyringOption limits the software keyring to the hybrid algorithm.
+// KeyringOption offers secp256k1, the default account algorithm, and the
+// hybrid algorithm behind an explicit --key-type. Ed25519-only and pure
+// ML-DSA-65 stay off the keyring. Ledger support is secp256k1 only.
 func KeyringOption() keyring.Option {
 	return func(options *keyring.Options) {
-		options.SupportedAlgos = keyring.SigningAlgoList{Algo{}}
-		options.SupportedAlgosLedger = nil
+		options.SupportedAlgos = keyring.SigningAlgoList{hd.Secp256k1, Algo{}}
+		options.SupportedAlgosLedger = keyring.SigningAlgoList{hd.Secp256k1}
 	}
 }

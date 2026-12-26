@@ -3,6 +3,11 @@
 - Status: accepted
 - Date: 2026-12-09
 
+Account admission in the sections below was superseded on 17 December
+2026 by `docs/adr/0007-secp256k1-accounts.md`. Consensus signing in this
+ADR is unchanged. The account text is kept as the record of the rule
+that `fluentum-testnet-1` launched with.
+
 ## Context
 
 Account transactions and validator votes on this chain must not be valid

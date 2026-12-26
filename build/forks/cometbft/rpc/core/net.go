@@ -26,6 +26,7 @@ func (env *Environment) NetInfo(*rpctypes.Context) (*ctypes.ResultNetInfo, error
 			IsOutbound:       peer.IsOutbound(),
 			ConnectionStatus: peer.Status(),
 			RemoteIP:         peer.RemoteIP().String(),
+			Handshake:        p2p.PeerHandshakeName(peer),
 		})
 	})
 	if err != nil {
