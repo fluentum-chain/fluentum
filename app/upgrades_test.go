@@ -418,3 +418,43 @@ func TestAnteAndGasSimulationSupportPurePQAccountKey(t *testing.T) {
 		t.Fatalf("gas consumed = %d, want %d", meter.GasConsumed(), authParams.SigVerifyCostMlDsa65)
 	}
 }
+
+func TestPQStep2DeprecateHybridRefusesPendingRotationToHybrid(t *testing.T) {
+	application, _, valAddr, _ := setupAppWithFundedValidator(t)
+	ctx := committedContext(application)
+	fromVM := application.ModuleManager.GetVersionMap()
+
+	// Enable pure_ml_dsa_65.
+	if _, err := application.pqStep2EnablePureUpgradeHandler(ctx, upgradetypes.Plan{Name: UpgradeNamePQStep2EnablePure, Height: 2}, fromVM); err != nil {
+		t.Fatal(err)
+	}
+
+	// Place the validator on pure_ml_dsa_65 in state, then enqueue a pending rotation back to hybrid.
+	purePriv, err := purepqkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := application.StakingKeeper.ApplyConsKeyRotation(ctx, valAddr, purePriv.PubKey()); err != nil {
+		t.Fatal(err)
+	}
+	hybPriv, err := hybridkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := application.StakingKeeper.SetConsKeyRotation(ctx, valAddr, purePriv.PubKey(), hybPriv.PubKey()); err != nil {
+		t.Fatal(err)
+	}
+
+	// Step 2b MUST refuse because a pending rotation targets hybrid_ed25519_ml_dsa_65.
+	_, err = application.pqStep2DeprecateHybridUpgradeHandler(ctx, upgradetypes.Plan{Name: UpgradeNamePQStep2DeprecateHybrid, Height: 3}, fromVM)
+	if err == nil || !strings.Contains(err.Error(), "pending rotation") || !strings.Contains(err.Error(), valAddr.String()) {
+		t.Fatalf("deprecate-hybrid with pending rotation to hybrid: got %v, want refusal naming validator", err)
+	}
+	params, err := application.ConsensusParamsKeeper.ParamsStore.Get(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(params.Validator.PubKeyTypes, hybrid.KeyType) {
+		t.Fatal("hybrid key type was stripped despite pending rotation refusal")
+	}
+}

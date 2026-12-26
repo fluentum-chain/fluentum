@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 
 	cmttypes "github.com/cometbft/cometbft/types"
+	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/module"
 	upgradetypes "github.com/cosmos/cosmos-sdk/x/upgrade/types"
 
@@ -103,6 +105,36 @@ func (app *FluentumApp) pqStep2DeprecateHybridUpgradeHandler(
 			hybrid.KeyType,
 			len(remaining),
 			strings.Join(remaining, ", "),
+		)
+	}
+
+	// Defense-in-depth: also refuse if any pending consensus key rotation in the
+	// apply queue targets hybrid_ed25519_ml_dsa_65.
+	pendingRotations, err := app.StakingKeeper.PendingConsKeyRotations(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%s: list pending consensus key rotations: %w", UpgradeNamePQStep2DeprecateHybrid, err)
+	}
+	var pendingHybrid []string
+	for rawValAddr, rot := range pendingRotations {
+		if rot.NewPubKey == nil {
+			return nil, fmt.Errorf(
+				"%s: pending rotation for %s has nil pubkey",
+				UpgradeNamePQStep2DeprecateHybrid,
+				sdk.ValAddress([]byte(rawValAddr)).String(),
+			)
+		}
+		if rot.NewPubKey.Type() == hybrid.KeyType {
+			pendingHybrid = append(pendingHybrid, fmt.Sprintf("%s(apply_height=%d)", sdk.ValAddress([]byte(rawValAddr)).String(), rot.ApplyHeight))
+		}
+	}
+	if len(pendingHybrid) > 0 {
+		sort.Strings(pendingHybrid)
+		return nil, fmt.Errorf(
+			"%s: refusing to remove %s from consensus pub_key_types: %d pending rotation(s) target hybrid key: %s",
+			UpgradeNamePQStep2DeprecateHybrid,
+			hybrid.KeyType,
+			len(pendingHybrid),
+			strings.Join(pendingHybrid, ", "),
 		)
 	}
 

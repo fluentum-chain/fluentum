@@ -92,3 +92,42 @@ func TestSDKKeyRoundTripAndVerify(t *testing.T) {
 		t.Fatal("nil priv signed")
 	}
 }
+
+func TestUnmarshalRejectsMalformedVarintZeroPanic(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  []byte
+	}{
+		{
+			// Exact reproducer: length == math.MaxInt causes i+length signed int overflow if unchecked.
+			name: "max-int-length-overflow",
+			raw:  []byte{0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f},
+		},
+		{
+			// 10-byte varint with b[9] > 1 overflows uint64 shift and must not silently decode as 0.
+			name: "ten-byte-varint-uint64-overflow-zero-payload",
+			raw:  []byte{0x0a, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x02},
+		},
+		{
+			name: "ten-byte-varint-uint64-overflow-max",
+			raw:  []byte{0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02},
+		},
+		{
+			name: "unterminated-varint",
+			raw:  []byte{0x0a, 0x80, 0x80},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var pub PubKey
+			if err := pub.Unmarshal(tc.raw); err == nil {
+				t.Fatalf("PubKey.Unmarshal accepted malformed varint %x", tc.raw)
+			}
+			var priv PrivKey
+			if err := priv.Unmarshal(tc.raw); err == nil {
+				t.Fatalf("PrivKey.Unmarshal accepted malformed varint %x", tc.raw)
+			}
+		})
+	}
+}

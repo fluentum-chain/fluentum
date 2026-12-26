@@ -188,7 +188,7 @@ func Verify(publicKey, message, signature []byte) error {
 }
 
 func verify(publicKey, message, signature []byte) error {
-	if err := ParsePublicKey(publicKey); err != nil {
+	if err := checkHeader(publicKey, PublicKeySize); err != nil {
 		return err
 	}
 	if err := ParseSignature(signature); err != nil {

@@ -250,7 +250,7 @@ func unmarshalBytes(b []byte) ([]byte, error) {
 			return nil, err
 		}
 		i += n
-		if length < 0 || i+length > len(b) {
+		if length < 0 || length > len(b)-i {
 			return nil, io.ErrUnexpectedEOF
 		}
 		if key != nil {
@@ -278,6 +278,9 @@ func encodeVarint(buf []byte, offset int, v uint64) int {
 func decodeVarint(b []byte) (int, int, error) {
 	var x uint64
 	for i := 0; i < len(b) && i < 10; i++ {
+		if i == 9 && b[9] > 1 {
+			return 0, 0, fmt.Errorf("purepq: key field is too long")
+		}
 		x |= uint64(b[i]&0x7f) << (7 * uint(i))
 		if b[i] < 0x80 {
 			if x > uint64(^uint(0)>>1) {
