@@ -2,6 +2,8 @@ package app
 
 import (
 	"bytes"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/tx/signing"
 	authsigning "github.com/cosmos/cosmos-sdk/x/auth/signing"
+	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 
 	hybridkeys "github.com/fluentum-chain/fluentum/crypto/keys/hybrid"
@@ -255,15 +258,36 @@ func TestBindInvalidSignatureConsumesVerifyGas(t *testing.T) {
 	msg := bindMsg(t, application, secpPriv, pqPriv, addr, ChainIDLocal)
 	msg.ClassicalSignature[0] ^= 0xff
 
-	ctx := committedContext(application).WithGasMeter(storetypes.NewInfiniteGasMeter())
+	meter := &pqBindVerifyGasMeter{GasMeter: storetypes.NewInfiniteGasMeter()}
+	ctx := committedContext(application).WithGasMeter(meter)
 	_, err = pqbind.NewMsgServer(application.PQBindKeeper).BindAccountPQKey(ctx, msg)
 	if err == nil {
 		t.Fatal("invalid classical signature accepted")
 	}
-	params := application.AccountKeeper.GetParams(ctx)
-	want := params.SigVerifyCostSecp256k1 + params.SigVerifyCostMlDsa65
-	if ctx.GasMeter().GasConsumed() < want {
-		t.Fatalf("invalid bind consumed %d gas, want at least %d", ctx.GasMeter().GasConsumed(), want)
+	want := []pqBindVerifyGasCharge{
+		{descriptor: "pqbind verify: secp256k1", amount: authtypes.DefaultSigVerifyCostSecp256k1},
+		{descriptor: "pqbind verify: pure_ml_dsa_65", amount: authtypes.DefaultSigVerifyCostMlDsa65},
+	}
+	if !reflect.DeepEqual(meter.charges, want) {
+		t.Fatalf("invalid bind verification gas charges = %+v, want %+v", meter.charges, want)
+	}
+}
+
+type pqBindVerifyGasCharge struct {
+	descriptor string
+	amount     storetypes.Gas
+}
+
+// pqBindVerifyGasMeter records binding verification charges separately from storage costs.
+type pqBindVerifyGasMeter struct {
+	storetypes.GasMeter
+	charges []pqBindVerifyGasCharge
+}
+
+func (m *pqBindVerifyGasMeter) ConsumeGas(amount storetypes.Gas, descriptor string) {
+	m.GasMeter.ConsumeGas(amount, descriptor)
+	if strings.HasPrefix(descriptor, "pqbind verify:") {
+		m.charges = append(m.charges, pqBindVerifyGasCharge{descriptor: descriptor, amount: amount})
 	}
 }
 
