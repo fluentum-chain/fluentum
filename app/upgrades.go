@@ -8,12 +8,14 @@ import (
 	"strings"
 
 	cmttypes "github.com/cometbft/cometbft/types"
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/module"
 	upgradetypes "github.com/cosmos/cosmos-sdk/x/upgrade/types"
 
 	"github.com/fluentum-chain/fluentum/crypto/hybrid"
 	"github.com/fluentum-chain/fluentum/crypto/purepq"
+	"github.com/fluentum-chain/fluentum/x/pqbind"
 )
 
 const (
@@ -52,6 +54,34 @@ const (
 //
 // The default is the Step 2a release. See docs/pq-step2-upgrades.md.
 var UpgradeRelease = UpgradeReleasePQStep2a
+
+// pqBindEnabledForRelease reports whether release includes the x/pqbind KV
+// store, keeper, msg server, and ante decorators. pre-pq-step2 excludes pqbind
+// so nodes can roll out PQ Step 1 onto an existing pre-Step-2 database without
+// an on-chain StoreUpgrades halt.
+func pqBindEnabledForRelease(release string) bool {
+	return release != UpgradeReleasePrePQStep2
+}
+
+// setupUpgradeStoreLoaders configures StoreUpgrades for on-chain upgrades that
+// introduce new KV stores. When transitioning from pre-pq-step2 to pq-step2a
+// at the pq-step2-enable-pure height, the pqbind store must be added via
+// StoreUpgrades so rootmulti.LoadLatestVersion initializes it at height+1.
+func (app *FluentumApp) setupUpgradeStoreLoaders() {
+	upgradeInfo, err := app.UpgradeKeeper.ReadUpgradeInfoFromDisk()
+	if err != nil {
+		panic(fmt.Errorf("failed to read upgrade info from disk: %w", err))
+	}
+	if app.UpgradeKeeper.IsSkipHeight(upgradeInfo.Height) {
+		return
+	}
+	if upgradeInfo.Name == UpgradeNamePQStep2EnablePure && pqBindEnabledForRelease(UpgradeRelease) {
+		storeUpgrades := storetypes.StoreUpgrades{
+			Added: []string{pqbind.StoreKey},
+		}
+		app.SetStoreLoader(upgradetypes.UpgradeStoreLoader(upgradeInfo.Height, &storeUpgrades))
+	}
+}
 
 // RegisterUpgradeHandlers registers Fluentum's on-chain upgrade handlers for
 // the binary's UpgradeRelease. Step 2a and Step 2b ship in separate binaries
