@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"sync"
 	"testing"
 	"time"
 
@@ -135,12 +136,17 @@ func TestRequiredRefusesClassical(t *testing.T) {
 
 func TestOneWayStripReportsModeMismatch(t *testing.T) {
 	left, right := netPipe(t)
+	// io.Pipe is unbuffered. The classical side can fail FinishSecretConnection
+	// and close before the hybrid side reads the 4-byte frame length, which
+	// surfaces as EOF instead of ErrModeMismatch. Buffer the classical writes
+	// so those bytes remain readable after the close.
+	bufferedRight := newBufferedConn(right)
 	errc := make(chan error, 1)
 	go func() {
 		_, _, _, err := Negotiate(&stripFirstEncapsulationKey{ReadWriteCloser: left}, ed25519.GenPrivKey(), ModePreferred)
 		errc <- err
 	}()
-	_, _, _, err := Negotiate(right, ed25519.GenPrivKey(), ModePreferred)
+	_, _, _, err := Negotiate(bufferedRight, ed25519.GenPrivKey(), ModePreferred)
 	if err == nil {
 		t.Fatal("peer completed after a one-way strip")
 	}
@@ -151,6 +157,67 @@ func TestOneWayStripReportsModeMismatch(t *testing.T) {
 	if stringsContainsFrameLength(stripped) {
 		t.Fatalf("mode mismatch still reports a frame length: %v", stripped)
 	}
+}
+
+// bufferedConn lets Write return before the peer reads, then Close drains
+// any queued bytes before closing the underlying pipe.
+type bufferedConn struct {
+	io.ReadWriteCloser
+	mu      sync.Mutex
+	cond    *sync.Cond
+	pending []byte
+	closed  bool
+	done    chan struct{}
+}
+
+func newBufferedConn(c io.ReadWriteCloser) *bufferedConn {
+	b := &bufferedConn{ReadWriteCloser: c, done: make(chan struct{})}
+	b.cond = sync.NewCond(&b.mu)
+	go b.pump()
+	return b
+}
+
+func (b *bufferedConn) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return 0, io.ErrClosedPipe
+	}
+	b.pending = append(b.pending, p...)
+	b.cond.Signal()
+	return len(p), nil
+}
+
+func (b *bufferedConn) pump() {
+	defer close(b.done)
+	for {
+		b.mu.Lock()
+		for len(b.pending) == 0 && !b.closed {
+			b.cond.Wait()
+		}
+		if len(b.pending) == 0 && b.closed {
+			b.mu.Unlock()
+			return
+		}
+		chunk := b.pending
+		b.pending = nil
+		b.mu.Unlock()
+		if _, err := b.ReadWriteCloser.Write(chunk); err != nil {
+			return
+		}
+	}
+}
+
+func (b *bufferedConn) Close() error {
+	b.mu.Lock()
+	b.closed = true
+	b.cond.Signal()
+	b.mu.Unlock()
+	select {
+	case <-b.done:
+	case <-time.After(2 * time.Second):
+	}
+	return b.ReadWriteCloser.Close()
 }
 
 func stringsContainsFrameLength(err error) bool {
