@@ -142,10 +142,13 @@ func TestOneWayStripReportsModeMismatch(t *testing.T) {
 	// Without this gate the hybrid side can observe EOF instead of
 	// ErrModeMismatch. The real Negotiate path stays in place.
 	authQueued := make(chan struct{})
-	classical := newQueuedWriteSignalConn(right, authQueued)
+	classical := newQueuedWriteSignalConn(t, right, authQueued)
 	hybrid := &holdWritesAfterOffer{
 		ReadWriteCloser: &stripFirstEncapsulationKey{ReadWriteCloser: left},
+		tb:              t,
 		release:         authQueued,
+		timeout:         5 * time.Second,
+		closeEnds:       []io.Closer{left, right, classical},
 	}
 	errc := make(chan error, 1)
 	go func() {
@@ -156,7 +159,13 @@ func TestOneWayStripReportsModeMismatch(t *testing.T) {
 	if err == nil {
 		t.Fatal("peer completed after a one-way strip")
 	}
-	stripped := <-errc
+	var stripped error
+	select {
+	case stripped = <-errc:
+	case <-time.After(5 * time.Second):
+		closePipeEnds(left, right, classical, hybrid)
+		t.Fatal("hybrid peer did not finish after the one-way strip")
+	}
 	if !errors.Is(stripped, ErrModeMismatch) {
 		t.Fatalf("side that still saw the encapsulation key: %v", stripped)
 	}
@@ -165,17 +174,62 @@ func TestOneWayStripReportsModeMismatch(t *testing.T) {
 	}
 }
 
+func TestHoldWritesAfterOfferMissingWriteFailsFast(t *testing.T) {
+	left, right := netPipe(t)
+	never := make(chan struct{})
+	hybrid := &holdWritesAfterOffer{
+		ReadWriteCloser: nopConn{},
+		release:         never,
+		timeout:         50 * time.Millisecond,
+		closeEnds:       []io.Closer{left, right},
+	}
+	if _, err := hybrid.Write([]byte("offer")); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := hybrid.Write([]byte("ciphertext"))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, errAuthWriteTimeout) {
+			t.Fatalf("missing auth write: got %v, want timeout", err)
+		}
+	case <-time.After(time.Second):
+		closePipeEnds(left, right)
+		t.Fatal("missing auth write hung instead of timing out")
+	}
+}
+
+type nopConn struct{}
+
+func (nopConn) Read([]byte) (int, error)    { return 0, io.EOF }
+func (nopConn) Write(p []byte) (int, error) { return len(p), nil }
+func (nopConn) Close() error                { return nil }
+
+func closePipeEnds(ends ...io.Closer) {
+	for _, end := range ends {
+		if end != nil {
+			_ = end.Close()
+		}
+	}
+}
+
+var errAuthWriteTimeout = errors.New("classical peer did not queue the post-offer auth write")
+
 // queuedWriteSignalConn buffers writes so they can be queued before the peer
 // reads, and closes queued after the second Write (the post-offer auth frame).
 type queuedWriteSignalConn struct {
 	*bufferedConn
+	mu     sync.Mutex
 	writes int
 	queued chan struct{}
 	once   sync.Once
 }
 
-func newQueuedWriteSignalConn(c io.ReadWriteCloser, queued chan struct{}) *queuedWriteSignalConn {
-	return &queuedWriteSignalConn{bufferedConn: newBufferedConn(c), queued: queued}
+func newQueuedWriteSignalConn(tb testing.TB, c io.ReadWriteCloser, queued chan struct{}) *queuedWriteSignalConn {
+	return &queuedWriteSignalConn{bufferedConn: newBufferedConn(tb, c), queued: queued}
 }
 
 func (c *queuedWriteSignalConn) Write(p []byte) (int, error) {
@@ -183,8 +237,11 @@ func (c *queuedWriteSignalConn) Write(p []byte) (int, error) {
 	if err != nil {
 		return n, err
 	}
+	c.mu.Lock()
 	c.writes++
-	if c.writes >= 2 {
+	writes := c.writes
+	c.mu.Unlock()
+	if writes >= 2 {
 		c.once.Do(func() { close(c.queued) })
 	}
 	return n, nil
@@ -194,17 +251,28 @@ func (c *queuedWriteSignalConn) Write(p []byte) (int, error) {
 // classical peer has queued its auth write before delivering later frames.
 type holdWritesAfterOffer struct {
 	io.ReadWriteCloser
-	writes  int
-	release <-chan struct{}
+	tb        testing.TB
+	mu        sync.Mutex
+	writes    int
+	release   <-chan struct{}
+	timeout   time.Duration
+	closeEnds []io.Closer
 }
 
 func (h *holdWritesAfterOffer) Write(p []byte) (int, error) {
+	h.mu.Lock()
 	h.writes++
-	if h.writes > 1 {
+	writes := h.writes
+	h.mu.Unlock()
+	if writes > 1 {
 		select {
 		case <-h.release:
-		case <-time.After(5 * time.Second):
-			return 0, errors.New("classical peer did not queue the post-offer auth write")
+		case <-time.After(h.timeout):
+			closePipeEnds(h.closeEnds...)
+			if h.tb != nil {
+				h.tb.Fatal(errAuthWriteTimeout)
+			}
+			return 0, errAuthWriteTimeout
 		}
 	}
 	return h.ReadWriteCloser.Write(p)
@@ -214,6 +282,7 @@ func (h *holdWritesAfterOffer) Write(p []byte) (int, error) {
 // any queued bytes before closing the underlying pipe.
 type bufferedConn struct {
 	io.ReadWriteCloser
+	tb      testing.TB
 	mu      sync.Mutex
 	cond    *sync.Cond
 	pending []byte
@@ -221,8 +290,8 @@ type bufferedConn struct {
 	done    chan struct{}
 }
 
-func newBufferedConn(c io.ReadWriteCloser) *bufferedConn {
-	b := &bufferedConn{ReadWriteCloser: c, done: make(chan struct{})}
+func newBufferedConn(tb testing.TB, c io.ReadWriteCloser) *bufferedConn {
+	b := &bufferedConn{ReadWriteCloser: c, tb: tb, done: make(chan struct{})}
 	b.cond = sync.NewCond(&b.mu)
 	go b.pump()
 	return b
@@ -267,6 +336,11 @@ func (b *bufferedConn) Close() error {
 	select {
 	case <-b.done:
 	case <-time.After(2 * time.Second):
+		_ = b.ReadWriteCloser.Close()
+		if b.tb != nil {
+			b.tb.Fatal("bufferedConn close drain timed out")
+		}
+		return errors.New("bufferedConn close drain timed out")
 	}
 	return b.ReadWriteCloser.Close()
 }
@@ -277,12 +351,16 @@ func stringsContainsFrameLength(err error) bool {
 
 type stripFirstEncapsulationKey struct {
 	io.ReadWriteCloser
+	mu     sync.Mutex
 	writes int
 }
 
 func (s *stripFirstEncapsulationKey) Write(p []byte) (int, error) {
+	s.mu.Lock()
 	s.writes++
-	if s.writes == 1 {
+	writes := s.writes
+	s.mu.Unlock()
+	if writes == 1 {
 		if stripped, ok := stripEncapsulationKey(p); ok {
 			if _, err := s.ReadWriteCloser.Write(stripped); err != nil {
 				return 0, err
