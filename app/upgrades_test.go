@@ -552,6 +552,9 @@ func TestPQStep2TwoReleaseUpgradeSequence(t *testing.T) {
 	}
 
 	// Switch to the Step 2a binary and apply pq-step2-enable-pure.
+	UpgradeRelease = UpgradeReleasePQStep2a
+	purepqkeys.RegisterLegacyAminoCodec(application.legacyAmino)
+	purepqkeys.RegisterInterfaces(application.interfaceRegistry)
 	application.RegisterUpgradeHandlersForRelease(UpgradeReleasePQStep2a)
 	if err := finalizeAndCommit(t, application, 3, "block-3-need-2a--------"); err != nil {
 		t.Fatalf("Step 2a binary failed to apply pq-step2-enable-pure: %v", err)

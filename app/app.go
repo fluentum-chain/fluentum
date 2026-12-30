@@ -188,8 +188,10 @@ func NewFluentumApp(
 	std.RegisterInterfaces(interfaceRegistry)
 	hybridkeys.RegisterLegacyAminoCodec(legacyAmino)
 	hybridkeys.RegisterInterfaces(interfaceRegistry)
-	purepqkeys.RegisterLegacyAminoCodec(legacyAmino)
-	purepqkeys.RegisterInterfaces(interfaceRegistry)
+	if purePQAccountKeysEnabledForRelease(UpgradeRelease) {
+		purepqkeys.RegisterLegacyAminoCodec(legacyAmino)
+		purepqkeys.RegisterInterfaces(interfaceRegistry)
+	}
 
 	bApp := baseapp.NewBaseApp(AppName, logger, db, txConfig.TxDecoder(), baseAppOptions...)
 	bApp.SetVersion(version.Version)

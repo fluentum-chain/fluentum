@@ -53,6 +53,23 @@ const (
 // The default is the Step 2a release. See docs/pq-step2-upgrades.md.
 var UpgradeRelease = UpgradeReleasePQStep2a
 
+// purePQAccountKeysEnabledForRelease reports whether release admits scheme id 2
+// (pure_ml_dsa_65) account keys in codec registration, ante checks, gas
+// pricing, and simulation. pre-pq-step2 disables pure ML-DSA-65 account keys so
+// rolling Step 1 nodes reject them identically to pre-Step-1 (4f937576) nodes
+// (ErrTxDecode, code 2, 0 gas, no state mutation) and cannot diverge on
+// AppHash/LastResultsHash or break rollback. Unknown release names fail closed.
+func purePQAccountKeysEnabledForRelease(release string) bool {
+	switch release {
+	case UpgradeReleasePQStep2a, UpgradeReleasePQStep2b:
+		return true
+	case UpgradeReleasePrePQStep2:
+		return false
+	default:
+		return false
+	}
+}
+
 // RegisterUpgradeHandlers registers Fluentum's on-chain upgrade handlers for
 // the binary's UpgradeRelease. Step 2a and Step 2b ship in separate binaries
 // because x/upgrade refuses to run a pending plan whose handler is already
