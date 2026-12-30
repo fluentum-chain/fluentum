@@ -104,7 +104,8 @@ func SignBytes(
 
 func appendBytes(dst, bz []byte) []byte {
 	var lenBuf [4]byte
-	binary.BigEndian.PutUint32(lenBuf[:], uint32(len(bz)))
+	n := uint32(len(bz)) //nolint:gosec // G115: binding fields are far below 4GiB
+	binary.BigEndian.PutUint32(lenBuf[:], n)
 	dst = append(dst, lenBuf[:]...)
 	return append(dst, bz...)
 }

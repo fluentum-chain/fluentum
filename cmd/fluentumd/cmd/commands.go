@@ -82,10 +82,6 @@ func rejectUnknownConsensus(cmd *cobra.Command, _ []string) error {
 	}
 }
 
-func rejectNonHybridConsensus(cmd *cobra.Command, args []string) error {
-	return rejectUnknownConsensus(cmd, args)
-}
-
 // setDefaultAccountKeyType makes new software keys secp256k1 unless the
 // operator passes --key-type hybrid_ed25519_ml_dsa_65. It does not rewrite
 // a key that is already in the keyring.

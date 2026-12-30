@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -17,7 +19,7 @@ func TestInitPureConsensusProducesBlocks(t *testing.T) {
 		t.Skip("single-node start is skipped in short mode")
 	}
 	bin := filepath.Join(t.TempDir(), "fluentumd")
-	build := exec.Command("go", "build", "-o", bin, "github.com/fluentum-chain/fluentum/cmd/fluentumd")
+	build := exec.Command("go", "build", "-o", bin, "github.com/fluentum-chain/fluentum/cmd/fluentumd") //nolint:gosec // G204: test builds this module's fluentumd into t.TempDir()
 	build.Env = os.Environ()
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build fluentumd: %v\n%s", err, out)
@@ -31,7 +33,7 @@ func TestInitPureConsensusProducesBlocks(t *testing.T) {
 
 	run := func(args ...string) {
 		t.Helper()
-		cmd := exec.Command(bin, args...)
+		cmd := exec.Command(bin, args...) //nolint:gosec // G204: bin is the test-built fluentumd under t.TempDir()
 		cmd.Env = os.Environ()
 		out, err := cmd.CombinedOutput()
 		if err != nil {
@@ -41,11 +43,11 @@ func TestInitPureConsensusProducesBlocks(t *testing.T) {
 
 	run("init", "pure-node", "--chain-id", "fluentum-pure-1", "--home", home, "--consensus-key-algo", "pure_ml_dsa_65")
 	run("keys", "add", "val", "--keyring-backend", "test", "--home", home, "--output", "json")
-	addrOut, err := exec.Command(bin, "keys", "show", "val", "--address", "--keyring-backend", "test", "--home", home).CombinedOutput()
+	addrOut, err := exec.Command(bin, "keys", "show", "val", "--address", "--keyring-backend", "test", "--home", home).CombinedOutput() //nolint:gosec // G204: bin is the test-built fluentumd under t.TempDir()
 	if err != nil {
 		t.Fatalf("keys show: %v\n%s", err, addrOut)
 	}
-	addr := string(bytesTrim(addrOut))
+	addr := strings.TrimSpace(string(addrOut))
 	run("genesis", "add-genesis-account", addr, "2000000000000uflumx", "--home", home)
 	run("genesis", "gentx", "val", "1000000000000uflumx", "--chain-id", "fluentum-pure-1", "--keyring-backend", "test", "--home", home)
 	run("genesis", "collect-gentxs", "--home", home)
@@ -53,21 +55,26 @@ func TestInitPureConsensusProducesBlocks(t *testing.T) {
 	rewriteListen(t, home, rpcPort, p2pPort, grpcPort, pprofPort)
 
 	keyPath := filepath.Join(home, "config", "priv_validator_key.json")
-	raw, err := os.ReadFile(keyPath)
+	raw, err := os.ReadFile(keyPath) //nolint:gosec // G304: path is under t.TempDir()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !containsAll(string(raw), "pure_ml_dsa_65") && !containsAll(string(raw), "PrivKeyPureMlDsa65") {
+	text := string(raw)
+	if !strings.Contains(text, "pure_ml_dsa_65") && !strings.Contains(text, "PrivKeyPureMlDsa65") {
 		t.Fatalf("priv validator key is not pure: %s", raw)
 	}
 
 	logPath := filepath.Join(home, "node.log")
-	logFile, err := os.Create(logPath)
+	logFile, err := os.Create(logPath) //nolint:gosec // G304: path is under t.TempDir()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer logFile.Close()
-	node := exec.Command(bin, "start", "--home", home, "--minimum-gas-prices", "0uflumx")
+	defer func() {
+		if cerr := logFile.Close(); cerr != nil {
+			t.Errorf("close node log: %v", cerr)
+		}
+	}()
+	node := exec.Command(bin, "start", "--home", home, "--minimum-gas-prices", "0uflumx") //nolint:gosec // G204: bin is the test-built fluentumd under t.TempDir()
 	node.Stdout = logFile
 	node.Stderr = logFile
 	if err := node.Start(); err != nil {
@@ -88,7 +95,7 @@ func TestInitPureConsensusProducesBlocks(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 	}
 	if height < 2 {
-		logBytes, _ := os.ReadFile(logPath)
+		logBytes, _ := os.ReadFile(logPath) //nolint:gosec // G304: path is under t.TempDir()
 		t.Fatalf("node did not produce blocks, height=%d\n%s", height, tail(logBytes, 3000))
 	}
 }
@@ -99,35 +106,39 @@ func freePort(t *testing.T) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() {
+		if cerr := ln.Close(); cerr != nil {
+			t.Errorf("close free-port listener: %v", cerr)
+		}
+	}()
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
 func rewriteListen(t *testing.T, home string, rpc, p2p, grpc, pprof int) {
 	t.Helper()
 	cfg := filepath.Join(home, "config", "config.toml")
-	text, err := os.ReadFile(cfg)
+	text, err := os.ReadFile(cfg) //nolint:gosec // G304: path is under t.TempDir()
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := string(text)
-	s = replaceOnce(s, `laddr = "tcp://127.0.0.1:26657"`, fmt.Sprintf(`laddr = "tcp://127.0.0.1:%d"`, rpc))
-	s = replaceOnce(s, `laddr = "tcp://127.0.0.1:26656"`, fmt.Sprintf(`laddr = "tcp://127.0.0.1:%d"`, p2p))
-	s = replaceOnce(s, `proxy_app = "tcp://127.0.0.1:26658"`, fmt.Sprintf(`proxy_app = "tcp://127.0.0.1:%d"`, freePort(t)))
-	s = replaceOnce(s, `pprof_laddr = "127.0.0.1:6060"`, fmt.Sprintf(`pprof_laddr = "127.0.0.1:%d"`, pprof))
-	s = replaceOnce(s, `timeout_commit = "5s"`, `timeout_commit = "200ms"`)
-	if err := os.WriteFile(cfg, []byte(s), 0o600); err != nil {
+	s = strings.Replace(s, `laddr = "tcp://127.0.0.1:26657"`, fmt.Sprintf(`laddr = "tcp://127.0.0.1:%d"`, rpc), 1)
+	s = strings.Replace(s, `laddr = "tcp://127.0.0.1:26656"`, fmt.Sprintf(`laddr = "tcp://127.0.0.1:%d"`, p2p), 1)
+	s = strings.Replace(s, `proxy_app = "tcp://127.0.0.1:26658"`, fmt.Sprintf(`proxy_app = "tcp://127.0.0.1:%d"`, freePort(t)), 1)
+	s = strings.Replace(s, `pprof_laddr = "127.0.0.1:6060"`, fmt.Sprintf(`pprof_laddr = "127.0.0.1:%d"`, pprof), 1)
+	s = strings.Replace(s, `timeout_commit = "5s"`, `timeout_commit = "200ms"`, 1)
+	if err := os.WriteFile(cfg, []byte(s), 0o600); err != nil { //nolint:gosec // G703: path is under t.TempDir()
 		t.Fatal(err)
 	}
 	app := filepath.Join(home, "config", "app.toml")
-	atext, err := os.ReadFile(app)
+	atext, err := os.ReadFile(app) //nolint:gosec // G304: path is under t.TempDir()
 	if err != nil {
 		t.Fatal(err)
 	}
 	as := string(atext)
-	as = replaceOnce(as, `address = "127.0.0.1:9090"`, fmt.Sprintf(`address = "127.0.0.1:%d"`, grpc))
-	as = replaceOnce(as, `address = "localhost:9090"`, fmt.Sprintf(`address = "127.0.0.1:%d"`, grpc))
-	if err := os.WriteFile(app, []byte(as), 0o600); err != nil {
+	as = strings.Replace(as, `address = "127.0.0.1:9090"`, fmt.Sprintf(`address = "127.0.0.1:%d"`, grpc), 1)
+	as = strings.Replace(as, `address = "localhost:9090"`, fmt.Sprintf(`address = "127.0.0.1:%d"`, grpc), 1)
+	if err := os.WriteFile(app, []byte(as), 0o600); err != nil { //nolint:gosec // G703: path is under t.TempDir()
 		t.Fatal(err)
 	}
 }
@@ -137,7 +148,7 @@ func rpcHeight(port int) int {
 	if err != nil {
 		return 0
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var body struct {
 		Result struct {
 			SyncInfo struct {
@@ -148,38 +159,11 @@ func rpcHeight(port int) int {
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		return 0
 	}
-	var h int
-	fmt.Sscanf(body.Result.SyncInfo.LatestBlockHeight, "%d", &h)
+	h, err := strconv.Atoi(body.Result.SyncInfo.LatestBlockHeight)
+	if err != nil {
+		return 0
+	}
 	return h
-}
-
-func replaceOnce(s, old, new string) string {
-	if i := indexOf(s, old); i >= 0 {
-		return s[:i] + new + s[i+len(old):]
-	}
-	return s
-}
-
-func indexOf(s, sub string) int {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return i
-		}
-	}
-	return -1
-}
-
-func containsAll(s, sub string) bool { return indexOf(s, sub) >= 0 }
-
-func bytesTrim(b []byte) []byte {
-	i, j := 0, len(b)
-	for i < j && (b[i] == ' ' || b[i] == '\n' || b[i] == '\r' || b[i] == '\t') {
-		i++
-	}
-	for j > i && (b[j-1] == ' ' || b[j-1] == '\n' || b[j-1] == '\r' || b[j-1] == '\t') {
-		j--
-	}
-	return b[i:j]
 }
 
 func tail(b []byte, n int) string {

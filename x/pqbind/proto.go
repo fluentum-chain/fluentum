@@ -292,7 +292,7 @@ func appendBytesField(dst []byte, num int, bz []byte) []byte {
 		return dst
 	}
 	dst = appendTag(dst, num, 2)
-	dst = appendVarint(dst, uint64(len(bz)))
+	dst = appendVarint(dst, uint64(len(bz))) //nolint:gosec // G115: slice length is non-negative
 	return append(dst, bz...)
 }
 func appendUint64Field(dst []byte, num int, v uint64) []byte {
@@ -303,7 +303,7 @@ func appendUint64Field(dst []byte, num int, v uint64) []byte {
 	return appendVarint(dst, v)
 }
 func appendTag(dst []byte, num, wire int) []byte {
-	return appendVarint(dst, uint64(num<<3|wire))
+	return appendVarint(dst, uint64(num)<<3|uint64(wire)) //nolint:gosec // G115: protobuf field numbers used here are 1..7
 }
 func appendVarint(dst []byte, v uint64) []byte {
 	var buf [binary.MaxVarintLen64]byte
@@ -316,13 +316,13 @@ func sizeBytesField(num int, bz []byte) int {
 	if len(bz) == 0 {
 		return 0
 	}
-	return sizeVarint(uint64(num<<3|2)) + sizeVarint(uint64(len(bz))) + len(bz)
+	return sizeVarint(uint64(num)<<3|2) + sizeVarint(uint64(len(bz))) + len(bz) //nolint:gosec // G115: field numbers are 1..7
 }
 func sizeUint64Field(num int, v uint64) int {
 	if v == 0 {
 		return 0
 	}
-	return sizeVarint(uint64(num<<3)) + sizeVarint(v)
+	return sizeVarint(uint64(num)<<3) + sizeVarint(v) //nolint:gosec // G115: field numbers are 1..7
 }
 func sizeVarint(v uint64) int {
 	n := 1
@@ -341,7 +341,7 @@ func walkFields(bz []byte, fn func(num, wire int, value []byte, u uint64) error)
 			return io.ErrUnexpectedEOF
 		}
 		i += n
-		num := int(key >> 3)
+		num := int(key >> 3) //nolint:gosec // G115: protobuf field numbers fit in int
 		wire := int(key & 7)
 		switch wire {
 		case 0:
@@ -359,11 +359,13 @@ func walkFields(bz []byte, fn func(num, wire int, value []byte, u uint64) error)
 				return io.ErrUnexpectedEOF
 			}
 			i += n
-			if l > uint64(len(bz)-i) {
+			remain := len(bz) - i
+			if remain < 0 || l > uint64(remain) { //nolint:gosec // G115: remain is a non-negative slice length
 				return io.ErrUnexpectedEOF
 			}
-			value := bz[i : i+int(l)]
-			i += int(l)
+			nlen := int(l) //nolint:gosec // G115: length is bounded by the remaining buffer
+			value := bz[i : i+nlen]
+			i += nlen
 			if err := fn(num, wire, value, 0); err != nil {
 				return err
 			}
