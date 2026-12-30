@@ -136,17 +136,23 @@ func TestRequiredRefusesClassical(t *testing.T) {
 
 func TestOneWayStripReportsModeMismatch(t *testing.T) {
 	left, right := netPipe(t)
-	// io.Pipe is unbuffered. The classical side can fail FinishSecretConnection
-	// and close before the hybrid side reads the 4-byte frame length, which
-	// surfaces as EOF instead of ErrModeMismatch. Buffer the classical writes
-	// so those bytes remain readable after the close.
-	bufferedRight := newBufferedConn(right)
+	// Hold the hybrid ciphertext until the classical peer has queued its
+	// post-offer auth write. Classical auth reads and writes in parallel, and
+	// decrypting the hybrid ciphertext can abort before that write is queued.
+	// Without this gate the hybrid side can observe EOF instead of
+	// ErrModeMismatch. The real Negotiate path stays in place.
+	authQueued := make(chan struct{})
+	classical := newQueuedWriteSignalConn(right, authQueued)
+	hybrid := &holdWritesAfterOffer{
+		ReadWriteCloser: &stripFirstEncapsulationKey{ReadWriteCloser: left},
+		release:         authQueued,
+	}
 	errc := make(chan error, 1)
 	go func() {
-		_, _, _, err := Negotiate(&stripFirstEncapsulationKey{ReadWriteCloser: left}, ed25519.GenPrivKey(), ModePreferred)
+		_, _, _, err := Negotiate(hybrid, ed25519.GenPrivKey(), ModePreferred)
 		errc <- err
 	}()
-	_, _, _, err := Negotiate(bufferedRight, ed25519.GenPrivKey(), ModePreferred)
+	_, _, _, err := Negotiate(classical, ed25519.GenPrivKey(), ModePreferred)
 	if err == nil {
 		t.Fatal("peer completed after a one-way strip")
 	}
@@ -157,6 +163,51 @@ func TestOneWayStripReportsModeMismatch(t *testing.T) {
 	if stringsContainsFrameLength(stripped) {
 		t.Fatalf("mode mismatch still reports a frame length: %v", stripped)
 	}
+}
+
+// queuedWriteSignalConn buffers writes so they can be queued before the peer
+// reads, and closes queued after the second Write (the post-offer auth frame).
+type queuedWriteSignalConn struct {
+	*bufferedConn
+	writes int
+	queued chan struct{}
+	once   sync.Once
+}
+
+func newQueuedWriteSignalConn(c io.ReadWriteCloser, queued chan struct{}) *queuedWriteSignalConn {
+	return &queuedWriteSignalConn{bufferedConn: newBufferedConn(c), queued: queued}
+}
+
+func (c *queuedWriteSignalConn) Write(p []byte) (int, error) {
+	n, err := c.bufferedConn.Write(p)
+	if err != nil {
+		return n, err
+	}
+	c.writes++
+	if c.writes >= 2 {
+		c.once.Do(func() { close(c.queued) })
+	}
+	return n, nil
+}
+
+// holdWritesAfterOffer lets the offer through and then waits until the
+// classical peer has queued its auth write before delivering later frames.
+type holdWritesAfterOffer struct {
+	io.ReadWriteCloser
+	writes  int
+	release <-chan struct{}
+}
+
+func (h *holdWritesAfterOffer) Write(p []byte) (int, error) {
+	h.writes++
+	if h.writes > 1 {
+		select {
+		case <-h.release:
+		case <-time.After(5 * time.Second):
+			return 0, errors.New("classical peer did not queue the post-offer auth write")
+		}
+	}
+	return h.ReadWriteCloser.Write(p)
 }
 
 // bufferedConn lets Write return before the peer reads, then Close drains
