@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"github.com/cometbft/cometbft/crypto"
 	cmted25519 "github.com/cometbft/cometbft/crypto/ed25519"
 	"github.com/cometbft/cometbft/libs/log"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/fluentum-chain/fluentum/crypto/cometkey"
 	"github.com/fluentum-chain/fluentum/crypto/hybrid"
+	"github.com/fluentum-chain/fluentum/crypto/purepq"
 )
 
 type captureLogger struct {
@@ -48,6 +50,19 @@ func makeHybridVal(t *testing.T, power int64) testVal {
 	priv, err := cometkey.Generate(nil)
 	if err != nil {
 		t.Fatalf("cometkey.Generate: %v", err)
+	}
+	return testVal{
+		priv:  priv,
+		val:   cmttypes.NewValidator(priv.PubKey(), power),
+		power: power,
+	}
+}
+
+func makePureVal(t *testing.T, power int64) testVal {
+	t.Helper()
+	priv, err := cometkey.GeneratePure(nil)
+	if err != nil {
+		t.Fatalf("cometkey.GeneratePure: %v", err)
 	}
 	return testVal{
 		priv:  priv,
@@ -268,5 +283,111 @@ func TestShadowVerifierAbsentSigsAndFeatureFlag(t *testing.T) {
 	res := v.VerifyCommit(chainID, valSet, commit)
 	if !res.Passed || res.AbsentSigs != 1 || res.SigsPassed != 3 {
 		t.Fatalf("expected 3/4 with 1 absent to pass: %+v", res)
+	}
+}
+
+func TestShadowVerifierValidPureMLDSA65Commit(t *testing.T) {
+	const chainID = "fluentum-testnet-1"
+	vals := []testVal{
+		makePureVal(t, 100),
+		makePureVal(t, 100),
+		makePureVal(t, 100),
+		makePureVal(t, 100),
+	}
+	valSet, commit := makeCommit(t, chainID, 500, vals, nil)
+
+	logger := &captureLogger{}
+	v := NewVerifier(true, logger, NewMetrics())
+	res := v.VerifyCommit(chainID, valSet, commit)
+
+	if !res.Checked || !res.Passed || !res.HasPQSupermajority {
+		t.Fatalf("expected valid pure_ml_dsa_65 commit to pass shadow check: %+v", res)
+	}
+	if res.SigsPassed != 4 || res.SigsFailed != 0 || res.NonHybridPubKeys != 0 {
+		t.Fatalf("unexpected pure sig counts: %+v", res)
+	}
+	if len(logger.errors) != 0 {
+		t.Fatalf("expected zero error logs for pure_ml_dsa_65 validators, got %v", logger.errors)
+	}
+}
+
+func TestShadowVerifierMixedHybridAndPureCommit(t *testing.T) {
+	const chainID = "fluentum-testnet-1"
+	vals := []testVal{
+		makeHybridVal(t, 100),
+		makePureVal(t, 100),
+		makeHybridVal(t, 100),
+		makePureVal(t, 100),
+	}
+	valSet, commit := makeCommit(t, chainID, 501, vals, nil)
+
+	v := NewVerifier(true, &captureLogger{}, NewMetrics())
+	res := v.VerifyCommit(chainID, valSet, commit)
+	if !res.Passed || res.SigsPassed != 4 || res.NonHybridPubKeys != 0 {
+		t.Fatalf("expected mixed hybrid and pure_ml_dsa_65 commit to pass: %+v", res)
+	}
+}
+
+func TestShadowVerifierPureMLDSA65UsesScheme2Context(t *testing.T) {
+	priv, err := cometkey.GeneratePure(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := []byte("scheme-2 shadow vote")
+	sig, err := priv.Sign(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyPureMLDSA65(priv.PubKey().Bytes(), msg, sig); err != nil {
+		t.Fatalf("scheme-2 signature rejected: %v", err)
+	}
+
+	var pk mldsa65.PublicKey
+	if err := pk.UnmarshalBinary(priv.PubKey().Bytes()[purepq.HeaderSize:]); err != nil {
+		t.Fatal(err)
+	}
+	mlSig := sig[purepq.HeaderSize:]
+	if !mldsa65.Verify(&pk, msg, []byte(purepq.Context), mlSig) {
+		t.Fatal("scheme-2 signature failed under fluentum/pq/2")
+	}
+	if mldsa65.Verify(&pk, msg, []byte("fluentum/hybrid/1"), mlSig) {
+		t.Fatal("scheme-2 signature verified under the hybrid ML-DSA-65 context")
+	}
+
+	hybridPriv, err := cometkey.Generate(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hybridSig, err := hybridPriv.Sign(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyPureMLDSA65(priv.PubKey().Bytes(), msg, hybridSig); err == nil {
+		t.Fatal("hybrid signature accepted as pure_ml_dsa_65")
+	}
+}
+
+func TestShadowVerifierDetectsTamperedPureMLDSA65WithoutHalting(t *testing.T) {
+	const chainID = "fluentum-testnet-1"
+	vals := []testVal{
+		makePureVal(t, 100),
+		makePureVal(t, 100),
+		makePureVal(t, 100),
+		makePureVal(t, 100),
+	}
+	valSet, commit := makeCommit(t, chainID, 502, vals, nil)
+	commit.Signatures[1].Signature[purepq.HeaderSize+10] ^= 0x5a
+
+	logger := &captureLogger{}
+	v := NewVerifier(true, logger, NewMetrics())
+	res := v.VerifyCommit(chainID, valSet, commit)
+	if res.Passed {
+		t.Fatalf("expected tampered pure_ml_dsa_65 commit to fail shadow check")
+	}
+	if res.SigsPassed != 3 || res.SigsFailed != 1 || res.NonHybridPubKeys != 0 {
+		t.Fatalf("unexpected tampered pure counts: %+v", res)
+	}
+	if len(logger.errors) == 0 || !strings.Contains(logger.errors[0], "ML-DSA-65 signature mismatch") {
+		t.Fatalf("expected structured ML-DSA-65 mismatch alert log, got %v", logger.errors)
 	}
 }
