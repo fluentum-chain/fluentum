@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestKeysAddCoinTypeDefault(t *testing.T) {
@@ -46,6 +47,34 @@ func TestKeysAddHybridFlag(t *testing.T) {
 	}
 	if !strings.Contains(out, "/fluentum.crypto.hybrid.v1.PubKey") {
 		t.Fatalf("hybrid flag did not create a hybrid key: %s", out)
+	}
+}
+
+func TestKeysAddPureMLDSA65Algo(t *testing.T) {
+	home := t.TempDir()
+	out, err := runKeys(home, "keys", "add", "pure", "--keyring-backend", "test", "--output", "json", "--no-backup", "--algo", "pure_ml_dsa_65")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "/fluentum.crypto.purepq.v1.PubKey") {
+		t.Fatalf("pure algo did not create a scheme 2 key: %s", out)
+	}
+}
+
+func TestKeysImportHexPureMLDSA65(t *testing.T) {
+	home := t.TempDir()
+	seed := "0909090909090909090909090909090909090909090909090909090909090909"
+	out, err := runKeys(home, "keys", "import-hex", "imported", seed, "--keyring-backend", "test", "--algo", "pure_ml_dsa_65")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = out
+	shown, err := runKeys(home, "keys", "show", "imported", "--pubkey", "--keyring-backend", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(shown, "pure") && !strings.Contains(shown, "purepq") && !strings.Contains(shown, "MlDsa65") {
+		t.Fatalf("imported key pubkey output: %s", shown)
 	}
 }
 
@@ -152,7 +181,23 @@ func TestKeysAddFileBackend(t *testing.T) {
 func TestKeysAddOSBackend(t *testing.T) {
 	home := t.TempDir()
 	const name = "fluentum-os-check"
-	out, err := addKeyResult(home, "os", name)
+	type result struct {
+		out string
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		out, err := addKeyResult(home, "os", name)
+		done <- result{out: out, err: err}
+	}()
+	var out string
+	var err error
+	select {
+	case got := <-done:
+		out, err = got.out, got.err
+	case <-time.After(8 * time.Second):
+		t.Skip("os keyring backend timed out")
+	}
 	if err != nil {
 		if osKeyringUnavailable(err) {
 			t.Logf("os keyring backend is not available: %v", err)

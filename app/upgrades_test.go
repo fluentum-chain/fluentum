@@ -716,6 +716,78 @@ func TestAnteAndGasSimulationSupportPurePQAccountKey(t *testing.T) {
 	}
 }
 
+func TestMsgRotateConsPubKeyHybridToPureAfterEnable(t *testing.T) {
+	application, _, valAddr, _ := setupAppWithFundedValidator(t)
+	ctx := committedContext(application)
+	fromVM := application.ModuleManager.GetVersionMap()
+	if _, err := application.pqStep2EnablePureUpgradeHandler(ctx, upgradetypes.Plan{Name: UpgradeNamePQStep2EnablePure, Height: 2}, fromVM); err != nil {
+		t.Fatal(err)
+	}
+	params, err := application.ConsensusParamsKeeper.ParamsStore.Get(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	purePriv, err := purepqkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pureAny, err := codectypes.NewAnyWithValue(purePriv.PubKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgServer := stakingkeeper.NewMsgServerImpl(application.StakingKeeper)
+	if _, err := msgServer.RotateConsPubKey(ctx.WithConsensusParams(params), &stakingtypes.MsgRotateConsPubKey{
+		ValidatorAddress: valAddr.String(),
+		NewPubkey:        pureAny,
+	}); err != nil {
+		t.Fatalf("hybrid -> pure rotation: %v", err)
+	}
+}
+
+func TestPendingPureRotationBlocksHybridDeprecationUntilApplied(t *testing.T) {
+	application, _, valAddr, _ := setupAppWithFundedValidator(t)
+	ctx := committedContext(application)
+	fromVM := application.ModuleManager.GetVersionMap()
+	if _, err := application.pqStep2EnablePureUpgradeHandler(ctx, upgradetypes.Plan{Name: UpgradeNamePQStep2EnablePure, Height: 2}, fromVM); err != nil {
+		t.Fatal(err)
+	}
+	params, err := application.ConsensusParamsKeeper.ParamsStore.Get(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	purePriv, err := purepqkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pureAny, err := codectypes.NewAnyWithValue(purePriv.PubKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgServer := stakingkeeper.NewMsgServerImpl(application.StakingKeeper)
+	if _, err := msgServer.RotateConsPubKey(ctx.WithConsensusParams(params), &stakingtypes.MsgRotateConsPubKey{
+		ValidatorAddress: valAddr.String(),
+		NewPubkey:        pureAny,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Current key is still hybrid until ConsensusUpdateDelay applies.
+	_, err = application.pqStep2DeprecateHybridUpgradeHandler(ctx, upgradetypes.Plan{Name: UpgradeNamePQStep2DeprecateHybrid, Height: 3}, fromVM)
+	if err == nil || !strings.Contains(err.Error(), "refusing to remove") {
+		t.Fatalf("deprecate while hybrid key still current: %v", err)
+	}
+
+	if _, err := application.StakingKeeper.EndBlocker(ctx.WithConsensusParams(params)); err != nil {
+		t.Fatal(err)
+	}
+	applyCtx := ctx.WithBlockHeight(ctx.BlockHeight() + stakingtypes.ConsensusUpdateDelay)
+	if _, err := application.StakingKeeper.EndBlocker(applyCtx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := application.pqStep2DeprecateHybridUpgradeHandler(applyCtx, upgradetypes.Plan{Name: UpgradeNamePQStep2DeprecateHybrid, Height: 4}, fromVM); err != nil {
+		t.Fatalf("deprecate after pending pure rotation applied: %v", err)
+	}
+}
+
 func TestPQStep2DeprecateHybridRefusesPendingRotationToHybrid(t *testing.T) {
 	pinUpgradeRelease(t, UpgradeReleasePQStep2a)
 	application, _, valAddr, _ := setupAppWithFundedValidator(t)

@@ -57,6 +57,13 @@ var HybridPubKeyFromProto func(bz []byte) (crypto.PubKey, error)
 // HybridKeyType is the ABCI name of the hybrid consensus key.
 var HybridKeyType string
 
+// ExtraPubKeyFromTypeAndBytes builds an application consensus public key
+// from an ABCI type name and raw bytes. ok is false when this hook does
+// not handle pkType. Remote signers and KMS tools that call
+// PubKeyFromTypeAndBytes use this path for scheme-tagged keys whose type
+// name is not HybridKeyType.
+var ExtraPubKeyFromTypeAndBytes func(pkType string, bz []byte) (pk crypto.PubKey, ok bool, err error)
+
 // PubKeyToProto takes crypto.PubKey and transforms it to a protobuf Pubkey
 func PubKeyToProto(k crypto.PubKey) (pc.PublicKey, error) {
 	var kp pc.PublicKey
@@ -231,6 +238,11 @@ func PubKeyFromTypeAndBytes(pkType string, bytes []byte) (crypto.PubKey, error) 
 
 		return secp256k1eth.NewPubKeyFromBytes(bytes)
 	default:
+		if ExtraPubKeyFromTypeAndBytes != nil {
+			if pk, ok, err := ExtraPubKeyFromTypeAndBytes(pkType, bytes); ok {
+				return pk, err
+			}
+		}
 		if HybridPubKeyFromProto != nil && HybridKeyType != "" && pkType == HybridKeyType {
 			return HybridPubKeyFromProto(bytes)
 		}
