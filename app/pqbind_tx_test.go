@@ -246,6 +246,27 @@ func TestPQBindReplayRejected(t *testing.T) {
 	}
 }
 
+func TestBindInvalidSignatureConsumesVerifyGas(t *testing.T) {
+	application, secpPriv, addr := fundedSecpApp(t)
+	pqPriv, err := purepqkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := bindMsg(t, application, secpPriv, pqPriv, addr, ChainIDLocal)
+	msg.ClassicalSignature[0] ^= 0xff
+
+	ctx := committedContext(application).WithGasMeter(storetypes.NewInfiniteGasMeter())
+	_, err = pqbind.NewMsgServer(application.PQBindKeeper).BindAccountPQKey(ctx, msg)
+	if err == nil {
+		t.Fatal("invalid classical signature accepted")
+	}
+	params := application.AccountKeeper.GetParams(ctx)
+	want := params.SigVerifyCostSecp256k1 + params.SigVerifyCostMlDsa65
+	if ctx.GasMeter().GasConsumed() < want {
+		t.Fatalf("invalid bind consumed %d gas, want at least %d", ctx.GasMeter().GasConsumed(), want)
+	}
+}
+
 func TestPQBindWrongSignerRejected(t *testing.T) {
 	application, secpPriv, addr := fundedSecpApp(t)
 	pqPriv, err := purepqkeys.Generate()

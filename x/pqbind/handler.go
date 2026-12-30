@@ -67,15 +67,15 @@ func (s MsgServer) BindAccountPQKey(goCtx context.Context, msg *MsgBindAccountPQ
 	if err != nil {
 		return nil, err
 	}
+	params := s.keeper.accountKee.GetParams(ctx)
+	ctx.GasMeter().ConsumeGas(params.SigVerifyCostSecp256k1, "pqbind verify: secp256k1")
+	ctx.GasMeter().ConsumeGas(params.SigVerifyCostMlDsa65, "pqbind verify: pure_ml_dsa_65")
 	if !current.VerifySignature(signBytes, msg.ClassicalSignature) {
 		return nil, fmt.Errorf("pqbind: classical signature rejected")
 	}
 	if !pqPub.VerifySignature(signBytes, msg.PQSignature) {
 		return nil, fmt.Errorf("pqbind: pure ML-DSA-65 signature rejected")
 	}
-	params := s.keeper.accountKee.GetParams(ctx)
-	ctx.GasMeter().ConsumeGas(params.SigVerifyCostMlDsa65, "pqbind verify: pure_ml_dsa_65")
-	ctx.GasMeter().ConsumeGas(params.SigVerifyCostSecp256k1, "pqbind verify: secp256k1")
 	if err := s.keeper.SetBinding(ctx, addr, Binding{
 		Account:      msg.Account,
 		PQPubKey:     append([]byte(nil), pqPub.Bytes()...),
