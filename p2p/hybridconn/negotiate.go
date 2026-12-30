@@ -186,12 +186,18 @@ func readDelimited(r io.Reader, max int) ([]byte, error) {
 		if _, err := io.ReadFull(r, b[:]); err != nil {
 			return nil, err
 		}
+		if i == 9 && b[0] > 1 {
+			return nil, fmt.Errorf("%w: offer length", ErrFormat)
+		}
 		length |= uint64(b[0]&0x7f) << shift
 		if b[0] < 0x80 {
 			if max < 0 || length > uint64(max) { //nolint:gosec // G115: max is checked non-negative
 				return nil, fmt.Errorf("%w: offer larger than %d", ErrFormat, max)
 			}
-			body := make([]byte, length)
+			if length > uint64(^uint(0)>>1) {
+				return nil, fmt.Errorf("%w: offer length", ErrFormat)
+			}
+			body := make([]byte, int(length)) //nolint:gosec // G115: length is bounded by max and fits in int
 			if _, err := io.ReadFull(r, body); err != nil {
 				return nil, err
 			}
