@@ -20,3 +20,4 @@ signatures are secp256k1 unless the account key was created as hybrid.
 A later stage can move to a pure post-quantum signature, under a new
 scheme id. That stage is not this one. The node identity is still
 Ed25519, and the P2P hybrid handshake is encrypted transport only.
+The two-release Step 2 upgrade sequence is in `docs/pq-step2-upgrades.md`.

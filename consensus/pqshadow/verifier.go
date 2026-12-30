@@ -1,9 +1,10 @@
 // Package pqshadow implements the non-consensus-breaking 14-day ML-DSA-65
 // shadow commit verifier for Fluentum PQ Step 1.
 //
-// On every committed block, it independently verifies ONLY the ML-DSA-65 half
-// of each hybrid commit signature (ignoring Ed25519), checks whether >2/3 of
-// voting power carries a valid PQ signature, and exports metrics and
+// On every committed block, it independently verifies the ML-DSA-65 half of
+// each hybrid commit signature (ignoring Ed25519) and scheme id 2
+// pure_ml_dsa_65 signatures under the scheme-2 domain context, checks whether
+// >2/3 of voting power carries a valid PQ signature, and exports metrics and
 // structured mismatch alerts. It NEVER rejects a block or halts consensus.
 package pqshadow
 
@@ -19,6 +20,7 @@ import (
 	cmttypes "github.com/cometbft/cometbft/types"
 
 	"github.com/fluentum-chain/fluentum/crypto/hybrid"
+	"github.com/fluentum-chain/fluentum/crypto/purepq"
 )
 
 var (
@@ -30,9 +32,21 @@ var (
 	// Fluentum hybrid header/length.
 	ErrInvalidHybridSig = errors.New("pqshadow: invalid hybrid signature encoding")
 
+	// ErrUnsupportedPubKey means a validator public key is missing or is
+	// neither hybrid_ed25519_ml_dsa_65 nor pure_ml_dsa_65.
+	ErrUnsupportedPubKey = errors.New("pqshadow: unsupported or invalid public key")
+
+	// ErrInvalidPureSig means a commit signature does not have a valid
+	// Fluentum scheme id 2 header/length.
+	ErrInvalidPureSig = errors.New("pqshadow: invalid pure ML-DSA-65 signature encoding")
+
 	// ErrMLDSA65VerifyFailed means the ML-DSA-65 component of the hybrid
 	// commit signature failed independent verification.
 	ErrMLDSA65VerifyFailed = errors.New("pqshadow: ML-DSA-65 signature verification failed")
+
+	// ErrPureMLDSA65VerifyFailed means a scheme id 2 pure ML-DSA-65 commit
+	// signature failed verification under the scheme-2 domain context.
+	ErrPureMLDSA65VerifyFailed = errors.New("pqshadow: pure ML-DSA-65 signature verification failed")
 
 	// mldsaHybridContext matches crypto/hybrid's ML-DSA-65 signing context.
 	mldsaHybridContext = []byte("fluentum/hybrid/1")
@@ -84,6 +98,32 @@ func VerifyMLDSA65Half(hybridPubKey, msg, hybridSig []byte) error {
 		return ErrMLDSA65VerifyFailed
 	}
 	return nil
+}
+
+// VerifyPureMLDSA65 verifies a scheme id 2 pure ML-DSA-65 public key and
+// signature under the Fluentum scheme-2 domain context (fluentum/pq/2).
+func VerifyPureMLDSA65(purePubKey, msg, pureSig []byte) error {
+	if err := purepq.ParsePublicKey(purePubKey); err != nil {
+		return fmt.Errorf("%w: %v", ErrUnsupportedPubKey, err)
+	}
+	if err := purepq.ParseSignature(pureSig); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidPureSig, err)
+	}
+	if err := purepq.Verify(purePubKey, msg, pureSig); err != nil {
+		return fmt.Errorf("%w: %v", ErrPureMLDSA65VerifyFailed, err)
+	}
+	return nil
+}
+
+func verifyShadowCommitSig(pubKeyType string, pubKeyBytes, msg, sig []byte) error {
+	switch pubKeyType {
+	case hybrid.KeyType:
+		return VerifyMLDSA65Half(pubKeyBytes, msg, sig)
+	case purepq.KeyType:
+		return VerifyPureMLDSA65(pubKeyBytes, msg, sig)
+	default:
+		return fmt.Errorf("%w: type %q", ErrUnsupportedPubKey, pubKeyType)
+	}
 }
 
 // Verifier inspects committed blocks off the consensus path and records
@@ -223,19 +263,19 @@ func (v *Verifier) VerifyCommitWithLogger(
 			continue
 		}
 
-		if val.PubKey == nil || val.PubKey.Type() != hybrid.KeyType {
+		if val.PubKey == nil || (val.PubKey.Type() != hybrid.KeyType && val.PubKey.Type() != purepq.KeyType) {
 			res.NonHybridPubKeys++
 			keyType := "<nil>"
 			if val.PubKey != nil {
 				keyType = val.PubKey.Type()
 			}
-			reason := fmt.Sprintf("non-hybrid validator pubkey type %q", keyType)
+			reason := fmt.Sprintf("unsupported validator pubkey type %q", keyType)
 			res.Mismatches = append(res.Mismatches, Mismatch{
 				ValidatorIndex:   idx,
 				ValidatorAddress: valAddrHex,
 				Reason:           reason,
 			})
-			logger.Error("pq shadow verifier: non-hybrid pubkey mismatch alert",
+			logger.Error("pq shadow verifier: unsupported pubkey mismatch alert",
 				"height", commit.Height,
 				"val_idx", idx,
 				"val_addr", valAddrHex,
@@ -246,7 +286,7 @@ func (v *Verifier) VerifyCommitWithLogger(
 
 		res.SigsChecked++
 		voteSignBytes := commit.VoteSignBytes(chainID, int32(idx))
-		if err := VerifyMLDSA65Half(val.PubKey.Bytes(), voteSignBytes, commitSig.Signature); err != nil {
+		if err := verifyShadowCommitSig(val.PubKey.Type(), val.PubKey.Bytes(), voteSignBytes, commitSig.Signature); err != nil {
 			res.SigsFailed++
 			res.Mismatches = append(res.Mismatches, Mismatch{
 				ValidatorIndex:   idx,
@@ -257,6 +297,7 @@ func (v *Verifier) VerifyCommitWithLogger(
 				"height", commit.Height,
 				"val_idx", idx,
 				"val_addr", valAddrHex,
+				"pubkey_type", val.PubKey.Type(),
 				"err", err,
 			)
 			continue

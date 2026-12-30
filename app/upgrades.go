@@ -25,18 +25,67 @@ const (
 	// hybrid_ed25519_ml_dsa_65 from consensus Validator.PubKeyTypes after verifying
 	// that 100% of validators have rotated off the hybrid consensus key type.
 	UpgradeNamePQStep2DeprecateHybrid = "pq-step2-deprecate-hybrid"
+
+	// UpgradeReleasePrePQStep2 registers no Step 2 handlers. Nodes must run a
+	// binary without the pq-step2-enable-pure handler while that plan is
+	// scheduled and pending; otherwise x/upgrade halts with
+	// "BINARY UPDATED BEFORE TRIGGER".
+	UpgradeReleasePrePQStep2 = "pre-pq-step2"
+
+	// UpgradeReleasePQStep2a is the Step 2a binary. It registers only
+	// pq-step2-enable-pure so pq-step2-deprecate-hybrid can be scheduled after
+	// Step 2a without the x/upgrade future-handler halt.
+	UpgradeReleasePQStep2a = "pq-step2a"
+
+	// UpgradeReleasePQStep2b is the Step 2b binary. It registers both Step 2
+	// handlers: pq-step2-enable-pure remains required until Step 2b is applied
+	// (x/upgrade last-applied downgrade check), and pq-step2-deprecate-hybrid
+	// is the handler this release is meant to execute.
+	UpgradeReleasePQStep2b = "pq-step2b"
 )
 
-// RegisterUpgradeHandlers registers Fluentum's on-chain upgrade handlers.
+// UpgradeRelease selects which PQ Step 2 upgrade handlers this binary registers.
+// Override at link time, for example:
+//
+//	-X github.com/fluentum-chain/fluentum/app.UpgradeRelease=pq-step2a
+//	-X github.com/fluentum-chain/fluentum/app.UpgradeRelease=pq-step2b
+//
+// The default is the Step 2a release. See docs/pq-step2-upgrades.md.
+var UpgradeRelease = UpgradeReleasePQStep2a
+
+// RegisterUpgradeHandlers registers Fluentum's on-chain upgrade handlers for
+// the binary's UpgradeRelease. Step 2a and Step 2b ship in separate binaries
+// because x/upgrade refuses to run a pending plan whose handler is already
+// present in the current binary.
 func (app *FluentumApp) RegisterUpgradeHandlers() {
-	app.UpgradeKeeper.SetUpgradeHandler(
-		UpgradeNamePQStep2EnablePure,
-		app.pqStep2EnablePureUpgradeHandler,
-	)
-	app.UpgradeKeeper.SetUpgradeHandler(
-		UpgradeNamePQStep2DeprecateHybrid,
-		app.pqStep2DeprecateHybridUpgradeHandler,
-	)
+	app.RegisterUpgradeHandlersForRelease(UpgradeRelease)
+}
+
+// RegisterUpgradeHandlersForRelease registers the upgrade handlers for release.
+// Unknown release names panic so a mistyped ldflag cannot ship a silent
+// no-handler binary.
+func (app *FluentumApp) RegisterUpgradeHandlersForRelease(release string) {
+	switch release {
+	case UpgradeReleasePrePQStep2:
+		return
+	case UpgradeReleasePQStep2a:
+		app.UpgradeKeeper.SetUpgradeHandler(
+			UpgradeNamePQStep2EnablePure,
+			app.pqStep2EnablePureUpgradeHandler,
+		)
+	case UpgradeReleasePQStep2b:
+		app.UpgradeKeeper.SetUpgradeHandler(
+			UpgradeNamePQStep2EnablePure,
+			app.pqStep2EnablePureUpgradeHandler,
+		)
+		app.UpgradeKeeper.SetUpgradeHandler(
+			UpgradeNamePQStep2DeprecateHybrid,
+			app.pqStep2DeprecateHybridUpgradeHandler,
+		)
+	default:
+		panic(fmt.Errorf("unknown UpgradeRelease %q: want %s, %s, or %s",
+			release, UpgradeReleasePrePQStep2, UpgradeReleasePQStep2a, UpgradeReleasePQStep2b))
+	}
 }
 
 // pqStep2EnablePureUpgradeHandler adds purepq.KeyType to consensus

@@ -39,6 +39,13 @@ func newTestApp() *FluentumApp {
 	return NewFluentumApp(log.NewNopLogger(), dbm.NewMemDB(), true, memOptions{}, baseapp.SetChainID(ChainIDLocal))
 }
 
+func newTestAppForRelease(release string) *FluentumApp {
+	prev := UpgradeRelease
+	UpgradeRelease = release
+	defer func() { UpgradeRelease = prev }()
+	return newTestApp()
+}
+
 func fundedGenesis(t *testing.T, application *FluentumApp, addr sdk.AccAddress, pub cryptotypes.PubKey) []byte {
 	t.Helper()
 	state := application.DefaultGenesis()
