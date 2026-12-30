@@ -94,9 +94,9 @@ Example:
 	cmd.Flags().Bool(flagSingleHost, false, "run every validator on 127.0.0.1 with distinct ports")
 	cmd.Flags().String(server.FlagMinGasPrices, "0"+app.BaseDenom, "minimum gas prices written to app.toml")
 	cmd.Flags().String(flags.FlagKeyringBackend, flags.DefaultKeyringBackend, "keyring backend (use test for a local devnet)")
-	cmd.Flags().String(flags.FlagKeyType, string(hd.Secp256k1Type), "account key algorithm (secp256k1, or hybrid_ed25519_ml_dsa_65)")
+	cmd.Flags().String(flags.FlagKeyType, string(hd.Secp256k1Type), "account key algorithm (secp256k1, hybrid_ed25519_ml_dsa_65, or pure_ml_dsa_65)")
 	cmd.Flags().String(genutilcli.FlagConsensusKeyAlgo, hybrid.KeyType, "consensus key algorithm")
-	cmd.PreRunE = rejectNonHybridConsensus
+	cmd.PreRunE = rejectUnknownConsensus
 	cmd.Flags().String(flagStakingDenom, sdk.DefaultBondDenom, "bond denomination")
 	cmd.Flags().Duration(flagCommitTimeout, time.Second, "consensus timeout_commit")
 	return cmd

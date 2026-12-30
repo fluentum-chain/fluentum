@@ -12,6 +12,7 @@ import (
 
 	"github.com/fluentum-chain/fluentum/app"
 	"github.com/fluentum-chain/fluentum/crypto/hybrid"
+	"github.com/fluentum-chain/fluentum/crypto/purepq"
 
 	"github.com/cosmos/cosmos-sdk/client"
 	"github.com/cosmos/cosmos-sdk/client/debug"
@@ -42,10 +43,11 @@ func initRootCmd(rootCmd *cobra.Command, txConfig client.TxConfig, basicManager 
 	if err := consensusAlgo.Value.Set(hybrid.KeyType); err != nil {
 		panic(err)
 	}
-	initCmd.PreRunE = rejectNonHybridConsensus
+	initCmd.PreRunE = rejectUnknownConsensus
 
 	keysCmd := keys.Commands()
 	setDefaultAccountKeyType(keysCmd)
+	addAlgoAlias(keysCmd)
 
 	rootCmd.AddCommand(
 		initCmd,
@@ -63,18 +65,25 @@ func initRootCmd(rootCmd *cobra.Command, txConfig client.TxConfig, basicManager 
 		queryCommand(),
 		txCommand(),
 		keysCmd,
+		pqBindCommand(),
 	)
 }
 
-func rejectNonHybridConsensus(cmd *cobra.Command, _ []string) error {
+func rejectUnknownConsensus(cmd *cobra.Command, _ []string) error {
 	algo, err := cmd.Flags().GetString(genutilcli.FlagConsensusKeyAlgo)
 	if err != nil {
 		return err
 	}
-	if algo != hybrid.KeyType {
-		return fmt.Errorf("consensus key algorithm %q is rejected; this chain requires %s", algo, hybrid.KeyType)
+	switch algo {
+	case hybrid.KeyType, purepq.KeyType:
+		return nil
+	default:
+		return fmt.Errorf("consensus key algorithm %q is rejected; use %s or %s", algo, hybrid.KeyType, purepq.KeyType)
 	}
-	return nil
+}
+
+func rejectNonHybridConsensus(cmd *cobra.Command, args []string) error {
+	return rejectUnknownConsensus(cmd, args)
 }
 
 // setDefaultAccountKeyType makes new software keys secp256k1 unless the
@@ -84,7 +93,7 @@ func setDefaultAccountKeyType(cmd *cobra.Command) {
 	if flag := cmd.Flags().Lookup("key-type"); flag != nil {
 		flag.DefValue = string(hd.Secp256k1Type)
 		_ = flag.Value.Set(string(hd.Secp256k1Type))
-		flag.Usage = "signing algorithm for a new key (secp256k1, or hybrid_ed25519_ml_dsa_65)"
+		flag.Usage = "signing algorithm for a new key (secp256k1, hybrid_ed25519_ml_dsa_65, or pure_ml_dsa_65)"
 	}
 	for _, child := range cmd.Commands() {
 		setDefaultAccountKeyType(child)
@@ -163,6 +172,7 @@ func txCommand() *cobra.Command {
 		authcmd.GetEncodeCommand(),
 		authcmd.GetDecodeCommand(),
 		authcmd.GetSimulateCmd(),
+		pqBindTxCommand(),
 	)
 	return cmd
 }

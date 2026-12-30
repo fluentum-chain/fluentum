@@ -27,6 +27,12 @@ func TestConsensusStaysHybridAndAccountsDefaultToSecp256k1(t *testing.T) {
 	if err := initCmd.PreRunE(initCmd, []string{"moniker"}); err == nil {
 		t.Fatal("ed25519 consensus key was accepted")
 	}
+	if err := initCmd.ParseFlags([]string{"--consensus-key-algo", "pure_ml_dsa_65"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := initCmd.PreRunE(initCmd, []string{"moniker"}); err != nil {
+		t.Fatalf("pure_ml_dsa_65 consensus key rejected: %v", err)
+	}
 
 	add, _, err := root.Find([]string{"keys", "add"})
 	if err != nil {
@@ -63,5 +69,11 @@ func TestConsensusStaysHybridAndAccountsDefaultToSecp256k1(t *testing.T) {
 	}
 	if err := testnet.PreRunE(testnet, nil); err == nil {
 		t.Fatal("ed25519 testnet consensus key was accepted")
+	}
+	if err := testnet.ParseFlags([]string{"--consensus-key-algo", "pure_ml_dsa_65"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := testnet.PreRunE(testnet, nil); err != nil {
+		t.Fatalf("pure_ml_dsa_65 testnet consensus key rejected: %v", err)
 	}
 }
