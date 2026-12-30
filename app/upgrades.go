@@ -60,7 +60,31 @@ var UpgradeRelease = UpgradeReleasePQStep2a
 // so nodes can roll out PQ Step 1 onto an existing pre-Step-2 database without
 // an on-chain StoreUpgrades halt.
 func pqBindEnabledForRelease(release string) bool {
-	return release != UpgradeReleasePrePQStep2
+	switch release {
+	case UpgradeReleasePQStep2a, UpgradeReleasePQStep2b:
+		return true
+	case UpgradeReleasePrePQStep2:
+		return false
+	default:
+		return false
+	}
+}
+
+// purePQAccountKeysEnabledForRelease reports whether release admits scheme id 2
+// (pure_ml_dsa_65) account keys in codec registration, ante checks, gas
+// pricing, and simulation. pre-pq-step2 disables pure ML-DSA-65 account keys so
+// rolling Step 1 nodes reject them identically to pre-Step-1 (4f937576) nodes
+// (ErrTxDecode, code 2, 0 gas, no state mutation) and cannot diverge on
+// AppHash/LastResultsHash or break rollback. Unknown release names fail closed.
+func purePQAccountKeysEnabledForRelease(release string) bool {
+	switch release {
+	case UpgradeReleasePQStep2a, UpgradeReleasePQStep2b:
+		return true
+	case UpgradeReleasePrePQStep2:
+		return false
+	default:
+		return false
+	}
 }
 
 // setupUpgradeStoreLoaders configures StoreUpgrades for on-chain upgrades that

@@ -192,8 +192,10 @@ func NewFluentumApp(
 	std.RegisterInterfaces(interfaceRegistry)
 	hybridkeys.RegisterLegacyAminoCodec(legacyAmino)
 	hybridkeys.RegisterInterfaces(interfaceRegistry)
-	purepqkeys.RegisterLegacyAminoCodec(legacyAmino)
-	purepqkeys.RegisterInterfaces(interfaceRegistry)
+	if purePQAccountKeysEnabledForRelease(UpgradeRelease) {
+		purepqkeys.RegisterLegacyAminoCodec(legacyAmino)
+		purepqkeys.RegisterInterfaces(interfaceRegistry)
+	}
 	pqbind.RegisterLegacyAminoCodec(legacyAmino)
 	pqbind.RegisterInterfaces(interfaceRegistry)
 

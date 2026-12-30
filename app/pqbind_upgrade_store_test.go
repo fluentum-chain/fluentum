@@ -183,7 +183,7 @@ func TestPQStep2aUpgradeStoreLoaderAddsPQBindStore(t *testing.T) {
 		Name:   UpgradeNamePQStep2EnablePure,
 		Height: upgradeHeight,
 	}
-	ctx := preApp.NewUncachedContext(false, cmtproto.Header{Height: 2, Time: time.Unix(1700000005, 0).UTC()})
+	ctx := preApp.NewNextBlockContext(cmtproto.Header{Height: 2, Time: time.Unix(1700000005, 0).UTC()})
 	if err := preApp.UpgradeKeeper.ScheduleUpgrade(ctx, plan); err != nil {
 		t.Fatalf("ScheduleUpgrade: %v", err)
 	}
@@ -223,7 +223,7 @@ func TestPQStep2aUpgradeStoreLoaderAddsPQBindStore(t *testing.T) {
 	commitBlock(t, step2aApp, upgradeHeight, time.Unix(1700000010, 0).UTC())
 
 	// Confirm the pq-step2-enable-pure handler ran and added pure_ml_dsa_65.
-	postCtx := step2aApp.NewUncachedContext(false, cmtproto.Header{Height: upgradeHeight, Time: time.Unix(1700000010, 0).UTC()})
+	postCtx := step2aApp.NewNextBlockContext(cmtproto.Header{Height: upgradeHeight, Time: time.Unix(1700000010, 0).UTC()})
 	params, err := step2aApp.ConsensusParamsKeeper.ParamsStore.Get(postCtx)
 	if err != nil {
 		t.Fatalf("load consensus params after upgrade: %v", err)
@@ -267,5 +267,22 @@ func toString(v any) string {
 		return s.Error()
 	default:
 		return ""
+	}
+}
+
+func TestPQBindEnabledForReleaseFailsClosed(t *testing.T) {
+	if pqBindEnabledForRelease(UpgradeReleasePrePQStep2) {
+		t.Fatal("pre-pq-step2 must disable pqbind")
+	}
+	if !pqBindEnabledForRelease(UpgradeReleasePQStep2a) {
+		t.Fatal("pq-step2a must enable pqbind")
+	}
+	if !pqBindEnabledForRelease(UpgradeReleasePQStep2b) {
+		t.Fatal("pq-step2b must enable pqbind")
+	}
+	for _, bad := range []string{"", "pre-pq-step1", "pq-step2c", "PQ-STEP2A"} {
+		if pqBindEnabledForRelease(bad) {
+			t.Fatalf("unknown release %q must fail closed", bad)
+		}
 	}
 }
