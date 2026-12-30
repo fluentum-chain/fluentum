@@ -47,7 +47,7 @@ func hybridSimulationSignature(pubkey cryptotypes.PubKey) []byte {
 		}
 		return make([]byte, hybrid.SignatureSize)
 	case *purepqkeys.PubKey:
-		if key == nil || key.Type() != purepq.KeyType {
+		if !purePQAccountKeysEnabledForRelease(UpgradeRelease) || key == nil || key.Type() != purepq.KeyType {
 			return nil
 		}
 		return make([]byte, purepq.SignatureSize)
@@ -134,11 +134,13 @@ func requireAccountPubKey(key cryptotypes.PubKey) error {
 		}
 		return nil
 	}
-	if _, ok := key.(*purepqkeys.PubKey); ok && key.Type() == purepq.KeyType {
-		if err := purepq.ParsePublicKey(key.Bytes()); err != nil {
-			return err
+	if purePQAccountKeysEnabledForRelease(UpgradeRelease) {
+		if _, ok := key.(*purepqkeys.PubKey); ok && key.Type() == purepq.KeyType {
+			if err := purepq.ParsePublicKey(key.Bytes()); err != nil {
+				return err
+			}
+			return nil
 		}
-		return nil
 	}
 	if isStandardSecp256k1AccountKey(key) {
 		return nil
@@ -159,9 +161,11 @@ func hybridSigGasConsumer(meter storetypes.GasMeter, sig signing.SignatureV2, pa
 		meter.ConsumeGas(params.SigVerifyCostED25519+params.SigVerifyCostMlDsa65, "ante verify: "+hybrid.KeyType)
 		return nil
 	}
-	if _, ok := sig.PubKey.(*purepqkeys.PubKey); ok {
-		meter.ConsumeGas(params.SigVerifyCostMlDsa65, "ante verify: "+purepq.KeyType)
-		return nil
+	if purePQAccountKeysEnabledForRelease(UpgradeRelease) {
+		if _, ok := sig.PubKey.(*purepqkeys.PubKey); ok {
+			meter.ConsumeGas(params.SigVerifyCostMlDsa65, "ante verify: "+purepq.KeyType)
+			return nil
+		}
 	}
 	return ante.DefaultSigVerificationGasConsumer(meter, sig, params)
 }
