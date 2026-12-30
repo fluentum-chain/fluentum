@@ -3,8 +3,10 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -402,6 +404,83 @@ func TestPQStep2BothHandlersHaltWhenSchedulingFutureUpgrade(t *testing.T) {
 	}
 }
 
+func TestRegisterUpgradeHandlersForReleasePanicsOnUnknown(t *testing.T) {
+	application := newTestApp()
+	defer func() {
+		recovered := recover()
+		if recovered == nil {
+			t.Fatal("unknown UpgradeRelease must panic")
+		}
+		msg := fmt.Sprint(recovered)
+		if !strings.Contains(msg, "unknown UpgradeRelease") || !strings.Contains(msg, "not-a-release") {
+			t.Fatalf("panic = %v, want unknown UpgradeRelease naming the bad value", recovered)
+		}
+	}()
+	application.RegisterUpgradeHandlersForRelease("not-a-release")
+}
+
+func TestPQStep2ReleaseBAtH2aRunsEnablePureHandler(t *testing.T) {
+	prev := UpgradeRelease
+	UpgradeRelease = UpgradeReleasePrePQStep2
+	t.Cleanup(func() { UpgradeRelease = prev })
+
+	origWD, wdErr := os.Getwd()
+	if wdErr != nil {
+		t.Fatal(wdErr)
+	}
+	if chdirErr := os.Chdir(t.TempDir()); chdirErr != nil {
+		t.Fatal(chdirErr)
+	}
+	t.Cleanup(func() { _ = os.Chdir(origWD) })
+
+	application, _, _, _ := setupAppWithFundedValidator(t)
+	ctx := committedContext(application)
+
+	if application.UpgradeKeeper.HasHandler(UpgradeNamePQStep2EnablePure) {
+		t.Fatal("pre-upgrade binary must not register the Step 2a handler")
+	}
+	if err := application.UpgradeKeeper.ScheduleUpgrade(ctx, upgradetypes.Plan{
+		Name:   UpgradeNamePQStep2EnablePure,
+		Height: 3,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := finalizeAndCommit(t, application, 2, "block-2-pending-2a-----"); err != nil {
+		t.Fatalf("pending Step 2a on pre-upgrade binary halted: %v", err)
+	}
+
+	_, err := application.FinalizeBlock(&abci.RequestFinalizeBlock{
+		Height: 3,
+		Time:   time.Date(2026, 12, 9, 0, 0, 3, 0, time.UTC),
+		Hash:   []byte("block-3-need-2a--------"),
+	})
+	if err == nil || !strings.Contains(err.Error(), "UPGRADE") || !strings.Contains(err.Error(), UpgradeNamePQStep2EnablePure) {
+		t.Fatalf("pre-upgrade binary at Step 2a height: got %v, want UPGRADE NEEDED", err)
+	}
+
+	// Skipping the Step 2a binary and installing Release B at H2a must still
+	// run pq-step2-enable-pure, because Release B keeps that handler registered.
+	application.RegisterUpgradeHandlersForRelease(UpgradeReleasePQStep2b)
+	if !application.UpgradeKeeper.HasHandler(UpgradeNamePQStep2EnablePure) {
+		t.Fatalf("Release B must register %q", UpgradeNamePQStep2EnablePure)
+	}
+	if err := finalizeAndCommit(t, application, 3, "block-3-need-2a--------"); err != nil {
+		t.Fatalf("Release B at H2a failed to apply pq-step2-enable-pure: %v", err)
+	}
+
+	post2a := committedContext(application)
+	params, err := application.ConsensusParamsKeeper.ParamsStore.Get(post2a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(params.Validator.PubKeyTypes, []string{hybrid.KeyType, purepq.KeyType}) {
+		t.Fatalf("PubKeyTypes after Release B applied Step 2a = %v", params.Validator.PubKeyTypes)
+	}
+	if err := finalizeAndCommit(t, application, 4, "block-4-after-2a-------"); err != nil {
+		t.Fatalf("block after Release B applied Step 2a halted: %v", err)
+	}
+}
+
 func TestPQStep2ReleaseGatingRegistersHandlersByBinary(t *testing.T) {
 	pre := newTestAppForRelease(UpgradeReleasePrePQStep2)
 	if pre.UpgradeKeeper.HasHandler(UpgradeNamePQStep2EnablePure) || pre.UpgradeKeeper.HasHandler(UpgradeNamePQStep2DeprecateHybrid) {
@@ -670,5 +749,91 @@ func TestPQStep2DeprecateHybridRefusesPendingRotationToHybrid(t *testing.T) {
 	}
 	if !slices.Contains(params.Validator.PubKeyTypes, hybrid.KeyType) {
 		t.Fatal("hybrid key type was stripped despite pending rotation refusal")
+	}
+}
+
+func TestPQStep2DeprecateHybridPendingRotationErrorOrderIsDeterministic(t *testing.T) {
+	application, _, valAddr1, _ := setupAppWithFundedValidator(t)
+	ctx := committedContext(application)
+	fromVM := application.ModuleManager.GetVersionMap()
+
+	if _, err := application.pqStep2EnablePureUpgradeHandler(ctx, upgradetypes.Plan{Name: UpgradeNamePQStep2EnablePure, Height: 2}, fromVM); err != nil {
+		t.Fatal(err)
+	}
+
+	valAddr2 := addBondedHybridValidator(t, application, ctx, "val-2")
+	placePureWithPendingHybridRotation(t, application, ctx, valAddr1)
+	placePureWithPendingHybridRotation(t, application, ctx, valAddr2)
+
+	want := []string{valAddr1.String(), valAddr2.String()}
+	sort.Strings(want)
+
+	var first string
+	for i := 0; i < 8; i++ {
+		_, err := application.pqStep2DeprecateHybridUpgradeHandler(ctx, upgradetypes.Plan{Name: UpgradeNamePQStep2DeprecateHybrid, Height: 3}, fromVM)
+		if err == nil || !strings.Contains(err.Error(), "pending rotation") {
+			t.Fatalf("iteration %d: got %v, want pending-rotation refusal", i, err)
+		}
+		got := err.Error()
+		idx0 := strings.Index(got, want[0])
+		idx1 := strings.Index(got, want[1])
+		if idx0 < 0 || idx1 < 0 || idx0 > idx1 {
+			t.Fatalf("pending rotation error order is not sorted: %s", got)
+		}
+		if i == 0 {
+			first = got
+			continue
+		}
+		if got != first {
+			t.Fatalf("pending rotation error changed across runs:\n%s\n%s", first, got)
+		}
+	}
+}
+
+func addBondedHybridValidator(t *testing.T, application *FluentumApp, ctx sdk.Context, moniker string) sdk.ValAddress {
+	t.Helper()
+	valPriv, err := hybridkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	valAddr := sdk.ValAddress(valPriv.PubKey().Address())
+	tokens := sdk.TokensFromConsensusPower(10, sdk.DefaultPowerReduction)
+	commission := stakingtypes.NewCommissionRates(
+		math.LegacyNewDecWithPrec(5, 2),
+		math.LegacyNewDecWithPrec(20, 2),
+		math.LegacyNewDecWithPrec(1, 2),
+	)
+	validator, err := stakingtypes.NewValidator(valAddr.String(), valPriv.PubKey(), stakingtypes.NewDescription(moniker, "", "", "", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	validator.Status = stakingtypes.Bonded
+	validator.Tokens = tokens
+	validator.DelegatorShares = math.LegacyNewDecFromInt(tokens)
+	validator.Commission = stakingtypes.NewCommission(commission.Rate, commission.MaxRate, commission.MaxChangeRate)
+	if err := application.StakingKeeper.SetValidator(ctx, validator); err != nil {
+		t.Fatal(err)
+	}
+	if err := application.StakingKeeper.SetValidatorByConsAddr(ctx, validator); err != nil {
+		t.Fatal(err)
+	}
+	return valAddr
+}
+
+func placePureWithPendingHybridRotation(t *testing.T, application *FluentumApp, ctx sdk.Context, valAddr sdk.ValAddress) {
+	t.Helper()
+	purePriv, err := purepqkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := application.StakingKeeper.ApplyConsKeyRotation(ctx, valAddr, purePriv.PubKey()); err != nil {
+		t.Fatal(err)
+	}
+	hybPriv, err := hybridkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := application.StakingKeeper.SetConsKeyRotation(ctx, valAddr, purePriv.PubKey(), hybPriv.PubKey()); err != nil {
+		t.Fatal(err)
 	}
 }

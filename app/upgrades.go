@@ -163,8 +163,15 @@ func (app *FluentumApp) pqStep2DeprecateHybridUpgradeHandler(
 	if err != nil {
 		return nil, fmt.Errorf("%s: list pending consensus key rotations: %w", UpgradeNamePQStep2DeprecateHybrid, err)
 	}
+	pendingAddrs := make([]string, 0, len(pendingRotations))
+	for rawValAddr := range pendingRotations {
+		pendingAddrs = append(pendingAddrs, rawValAddr)
+	}
+	sort.Strings(pendingAddrs)
+
 	var pendingHybrid []string
-	for rawValAddr, rot := range pendingRotations {
+	for _, rawValAddr := range pendingAddrs {
+		rot := pendingRotations[rawValAddr]
 		if rot.NewPubKey == nil {
 			return nil, fmt.Errorf(
 				"%s: pending rotation for %s has nil pubkey",
