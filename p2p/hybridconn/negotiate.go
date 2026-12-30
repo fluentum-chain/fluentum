@@ -184,6 +184,9 @@ func readDelimited(r io.Reader, max int) ([]byte, error) {
 	for i := 0; i < binary.MaxVarintLen64; i++ {
 		var b [1]byte
 		if _, err := io.ReadFull(r, b[:]); err != nil {
+			if i > 0 && (err == io.EOF || err == io.ErrUnexpectedEOF) {
+				return nil, io.ErrUnexpectedEOF
+			}
 			return nil, err
 		}
 		if i == 9 && b[0] > 1 {

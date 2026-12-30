@@ -105,3 +105,53 @@ func TestWriteDelimitedRoundTripMaxOffer(t *testing.T) {
 		t.Fatal("round trip changed payload")
 	}
 }
+
+func TestReadDelimitedExactCapAndCapPlusOne(t *testing.T) {
+	for _, max := range []int{offerReadLimit, authMessageLimit} {
+		t.Run(fmtCap(max)+"-exact", func(t *testing.T) {
+			payload := bytes.Repeat([]byte{0x5a}, max)
+			var frame bytes.Buffer
+			if err := writeDelimited(&frame, payload); err != nil {
+				t.Fatal(err)
+			}
+			got, err := readDelimited(&frame, max)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got, payload) {
+				t.Fatal("exact-cap payload changed")
+			}
+		})
+		t.Run(fmtCap(max)+"-plus-one", func(t *testing.T) {
+			payload := bytes.Repeat([]byte{0x5a}, max+1)
+			var frame bytes.Buffer
+			if err := writeDelimited(&frame, payload); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := readDelimited(&frame, max); err == nil {
+				t.Fatal("cap+1 payload accepted")
+			}
+		})
+	}
+}
+
+func fmtCap(max int) string {
+	if max == offerReadLimit {
+		return "offer-16KiB"
+	}
+	return "auth-8KiB"
+}
+
+func TestReadDelimitedMidVarintEOF(t *testing.T) {
+	cases := [][]byte{
+		{0x80},
+		{0x80, 0x80},
+		{0xff, 0xff, 0xff},
+	}
+	for _, raw := range cases {
+		_, err := readDelimited(bytes.NewReader(raw), offerReadLimit)
+		if !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Fatalf("mid-varint %x: got %v, want unexpected EOF", raw, err)
+		}
+	}
+}
