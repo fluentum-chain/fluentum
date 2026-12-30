@@ -1,0 +1,105 @@
+# secp256k1 account rollout
+
+This binary accepts a secp256k1 account signature and still accepts a
+hybrid Ed25519 + ML-DSA-65 account signature. Consensus keys stay
+hybrid. The node key stays Ed25519. Peer encryption, when the config
+says so, stays the hybrid ML-KEM-768 and X25519 handshake. That
+handshake is transport confidentiality. It is not a post-quantum node
+identity. There is no mainnet.
+
+Account bytes already stored for a hybrid key are unchanged. There is
+no genesis edit and no upgrade handler. See
+`docs/adr/0007-secp256k1-accounts.md`.
+
+## Why a rolling restart works
+
+For a block that contains only transactions the previous binary already
+accepted, both binaries write the same state and the same tx results.
+Hybrid account signatures take the same ante path as before. Consensus
+signatures are untouched.
+
+A secp256k1 transaction does not. The previous binary fails it in ante
+and leaves state unchanged. This binary executes it. The app hash
+diverges. A transaction of some other key type can diverge too, even
+when both binaries reject it, because the ante error text changed and
+that text is part of the tx result hashed into the next block.
+
+The safe condition is the one assumed for this network: every validator
+runs this binary before any secp256k1 transaction is included in a
+block, and nobody injects a transaction of a rejected key type while
+the binaries are mixed. That has to be enforced operationally. The
+code does not hold the new rule back until a height. An upgrade height
+is not required to migrate state. Use one only if that operational
+rule cannot be kept. A halt-at-height upgrade is a different procedure
+and is not what this note describes.
+
+The seed sentry and `fluentum-web` do not vote. Upgrading them does not
+by itself change the app hash. An upgraded RPC will CheckTx-accept a
+secp256k1 transaction and gossip it. An upgraded validator can then put
+it in a block. Do not send one, and do not point users at an upgraded
+RPC, until all six validators are on this binary.
+
+## Order
+
+The six validators are val-1, val-2, val-3, val-4, eu-west, and us-west.
+Restart one validator at a time. Leave the other five running.
+
+1. Build the linux/amd64 binary and record its SHA-256. Install that
+   exact file. Do not rebuild separately on each VM unless every build
+   matches that checksum.
+2. Tell every operator not to broadcast a secp256k1 transaction, and
+   not to import a secp256k1 key into Keplr or Leap against this chain,
+   until step 6. Leave the faucet on its current hybrid key.
+3. On one validator: stop the process, replace the binary, start it
+   with the same home and the same config. The handshake mode already
+   in config stays as it is. This change does not edit `config.toml`.
+4. Wait until that validator is at the same height as the others and
+   its vote is in a commit. Then do the next validator. A reasonable
+   order is eu-west, us-west, val-1, val-2, val-3, val-4. Any order is
+   fine if it is one node at a time and each node is signing before the
+   next restart.
+5. After all six are on this binary and blocks are still committing,
+   replace the binary on the seed sentry and on `fluentum-web` the same
+   way, one at a time. Confirm the public RPC is at the validator height.
+6. Only then submit a secp256k1 transaction. A hybrid transaction
+   remains valid throughout, including during the mixed-binary window.
+
+## Keys that already exist
+
+`keys add` on this binary defaults to secp256k1 and coin type 118
+(`m/44'/118'/0'/0/0`). A key already in a keyring is not re-derived.
+`keys show` on that name returns the same address as before.
+
+A mnemonic that was recovered or created at coin type 4400 must be
+recovered with `--coin-type 4400`. Without that flag the new default
+derives a different, empty address. Do not send the reserve or the
+faucet balance to that new address.
+
+Hybrid account keys stay valid. Create one with:
+
+```bash
+fluentumd keys add NAME --key-type hybrid_ed25519_ml_dsa_65 --coin-type 4400
+```
+
+`--coin-type 4400` is required for an existing 4400 mnemonic. Omit it
+only when the new 118 address is intentional. `scripts/join-testnet.sh`
+still passes `--key-type` of the consensus algorithm and `--coin-type
+4400`, so a validator account created by that script stays a hybrid
+4400 account. This binary accepts that account. Do not drop those flags
+from an existing operator mnemonic.
+
+## Rollback
+
+If a validator fails to start or stops signing, stop that process and
+put the previous binary back. Do not submit a secp256k1 transaction
+while any validator is on the previous binary. If a secp256k1
+transaction was included and the app hash split, stop the chain and
+restore from the pre-rollout data on every validator. Do not keep going
+on a subset of the nodes.
+
+## Not in this rollout
+
+The base denomination stays `uflumx`. A Keplr chain-registry entry is
+not part of this change. When that entry is written it needs coin type
+118, bech32 prefix `flu`, and the secp256k1 account key. It should not
+describe the chain as mainnet or as fully post-quantum.

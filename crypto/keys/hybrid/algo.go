@@ -6,6 +6,7 @@ import (
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 
 	"github.com/fluentum-chain/fluentum/crypto/hybrid"
+	purepqkeys "github.com/fluentum-chain/fluentum/crypto/keys/purepq"
 )
 
 // Algo is the keyring algorithm. Derivation reuses the SDK BIP-32 function
@@ -26,10 +27,14 @@ func (Algo) Generate() hd.GenerateFn {
 	}
 }
 
-// KeyringOption limits the software keyring to the hybrid algorithm.
+// KeyringOption offers secp256k1, the default account algorithm, the
+// hybrid algorithm, and scheme id 2 pure ML-DSA-65. Hybrid and pure keys
+// are opt-in behind --key-type / --algo. Ed25519-only and stock
+// empty-context ML-DSA-65 stay off the keyring. Ledger support is
+// secp256k1 only.
 func KeyringOption() keyring.Option {
 	return func(options *keyring.Options) {
-		options.SupportedAlgos = keyring.SigningAlgoList{Algo{}}
-		options.SupportedAlgosLedger = nil
+		options.SupportedAlgos = keyring.SigningAlgoList{hd.Secp256k1, Algo{}, purepqkeys.Algo{}}
+		options.SupportedAlgosLedger = keyring.SigningAlgoList{hd.Secp256k1}
 	}
 }

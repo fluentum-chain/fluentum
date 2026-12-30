@@ -8,7 +8,8 @@ FLUENTUM_REGENERATE_FORKS=1 copies v0.40.0 and v0.55.1 and applies the
 hybrid key patch again. That writes the trees. It does not rewrite the
 checksum file. The patch adds one consensus public key field, three
 consensus hook variables, and a simulation-signature hook. It does not
-change the stock key types.
+change the stock key types. The committed tree also carries the p2p
+handshake mode wiring. Regenerate does not replay that wiring.
 """
 
 from __future__ import annotations
@@ -246,6 +247,11 @@ def patch_comet(root: Path) -> None:
         codec,
         "\tdefault:\n\t\treturn nil, ErrUnsupportedKey{Key: pkType}\n",
         "\tdefault:\n"
+        "\t\tif ExtraPubKeyFromTypeAndBytes != nil {\n"
+        "\t\t\tif pk, ok, err := ExtraPubKeyFromTypeAndBytes(pkType, bytes); ok {\n"
+        "\t\t\t\treturn pk, err\n"
+        "\t\t\t}\n"
+        "\t\t}\n"
         "\t\tif HybridPubKeyFromProto != nil && HybridKeyType != \"\" && pkType == HybridKeyType {\n"
         "\t\t\treturn HybridPubKeyFromProto(bytes)\n"
         "\t\t}\n"
@@ -479,6 +485,13 @@ var HybridPubKeyFromProto func(bz []byte) (crypto.PubKey, error)
 
 // HybridKeyType is the ABCI name of the hybrid consensus key.
 var HybridKeyType string
+
+// ExtraPubKeyFromTypeAndBytes builds an application consensus public key
+// from an ABCI type name and raw bytes. ok is false when this hook does
+// not handle pkType. Remote signers and KMS tools that call
+// PubKeyFromTypeAndBytes use this path for scheme-tagged keys whose type
+// name is not HybridKeyType.
+var ExtraPubKeyFromTypeAndBytes func(pkType string, bz []byte) (pk crypto.PubKey, ok bool, err error)
 
 """
 

@@ -97,7 +97,9 @@ import (
 	upgradetypes "github.com/cosmos/cosmos-sdk/x/upgrade/types"
 
 	hybridkeys "github.com/fluentum-chain/fluentum/crypto/keys/hybrid"
+	purepqkeys "github.com/fluentum-chain/fluentum/crypto/keys/purepq"
 	_ "github.com/fluentum-chain/fluentum/crypto/wire"
+	"github.com/fluentum-chain/fluentum/x/pqbind"
 )
 
 var (
@@ -142,6 +144,7 @@ type FluentumApp struct {
 	FeeGrantKeeper feegrantkeeper.Keeper
 	AuthzKeeper    authzkeeper.Keeper
 	EpochsKeeper   *epochskeeper.Keeper
+	PQBindKeeper   pqbind.Keeper
 
 	ModuleManager      *module.Manager
 	BasicModuleManager module.BasicManager
@@ -161,16 +164,18 @@ func NewFluentumApp(
 	appOpts servertypes.AppOptions,
 	baseAppOptions ...func(*baseapp.BaseApp),
 ) *FluentumApp {
-	interfaceRegistry, err := types.NewInterfaceRegistryWithOptions(types.InterfaceRegistryOptions{
-		ProtoFiles: proto.HybridResolver,
-		SigningOptions: signing.Options{
-			AddressCodec: address.Bech32Codec{
-				Bech32Prefix: sdk.GetConfig().GetBech32AccountAddrPrefix(),
-			},
-			ValidatorAddressCodec: address.Bech32Codec{
-				Bech32Prefix: sdk.GetConfig().GetBech32ValidatorAddrPrefix(),
-			},
+	signingOpts := signing.Options{
+		AddressCodec: address.Bech32Codec{
+			Bech32Prefix: sdk.GetConfig().GetBech32AccountAddrPrefix(),
 		},
+		ValidatorAddressCodec: address.Bech32Codec{
+			Bech32Prefix: sdk.GetConfig().GetBech32ValidatorAddrPrefix(),
+		},
+	}
+	signingOpts.DefineCustomGetSigners(pqbind.ProtoMessageName(), pqbind.CustomGetSigners)
+	interfaceRegistry, err := types.NewInterfaceRegistryWithOptions(types.InterfaceRegistryOptions{
+		ProtoFiles:     proto.HybridResolver,
+		SigningOptions: signingOpts,
 	})
 	if err != nil {
 		panic(fmt.Errorf("interface registry: %w", err))
@@ -187,13 +192,20 @@ func NewFluentumApp(
 	std.RegisterInterfaces(interfaceRegistry)
 	hybridkeys.RegisterLegacyAminoCodec(legacyAmino)
 	hybridkeys.RegisterInterfaces(interfaceRegistry)
+	if purePQAccountKeysEnabledForRelease(UpgradeRelease) {
+		purepqkeys.RegisterLegacyAminoCodec(legacyAmino)
+		purepqkeys.RegisterInterfaces(interfaceRegistry)
+	}
+	pqbind.RegisterLegacyAminoCodec(legacyAmino)
+	pqbind.RegisterInterfaces(interfaceRegistry)
 
 	bApp := baseapp.NewBaseApp(AppName, logger, db, txConfig.TxDecoder(), baseAppOptions...)
 	bApp.SetVersion(version.Version)
 	bApp.SetInterfaceRegistry(interfaceRegistry)
 	bApp.SetTxEncoder(txConfig.TxEncoder())
 
-	keys := storetypes.NewKVStoreKeys(
+	pqBindEnabled := pqBindEnabledForRelease(UpgradeRelease)
+	storeKeyNames := []string{
 		authtypes.StoreKey,
 		banktypes.StoreKey,
 		stakingtypes.StoreKey,
@@ -207,7 +219,11 @@ func NewFluentumApp(
 		evidencetypes.StoreKey,
 		authzkeeper.StoreKey,
 		epochstypes.StoreKey,
-	)
+	}
+	if pqBindEnabled {
+		storeKeyNames = append(storeKeyNames, pqbind.StoreKey)
+	}
+	keys := storetypes.NewKVStoreKeys(storeKeyNames...)
 
 	blockexec.Apply(bApp, appOpts, orderedStores(keys), txConfig.TxDecoder(),
 		func(storetypes.MultiStore) string { return BaseDenom },
@@ -359,6 +375,15 @@ func NewFluentumApp(
 	app.EpochsKeeper = &epochsKeeper
 	app.EpochsKeeper.SetHooks(epochstypes.NewMultiEpochHooks())
 
+	if pqBindEnabled {
+		app.PQBindKeeper = pqbind.NewKeeper(
+			appCodec,
+			runtime.NewKVStoreService(keys[pqbind.StoreKey]),
+			app.AccountKeeper,
+		)
+		pqbind.RegisterMsgServer(bApp.MsgServiceRouter(), pqbind.NewMsgServer(app.PQBindKeeper))
+	}
+
 	app.ModuleManager = module.NewManager(
 		genutil.NewAppModule(app.AccountKeeper, app.StakingKeeper, app, txConfig),
 		auth.NewAppModule(appCodec, app.AccountKeeper, authsims.RandomGenesisAccounts),
@@ -469,6 +494,8 @@ func NewFluentumApp(
 	app.setAnteHandler(txConfig)
 	app.setPostHandler()
 
+	app.setupUpgradeStoreLoaders()
+
 	if loadLatest {
 		if err := app.LoadLatestVersion(); err != nil {
 			panic(fmt.Errorf("load latest version: %w", err))
@@ -492,22 +519,58 @@ func orderedStores(keys map[string]*storetypes.KVStoreKey) []storetypes.StoreKey
 }
 
 func (app *FluentumApp) setAnteHandler(txConfig client.TxConfig) {
-	inner, err := ante.NewAnteHandler(ante.HandlerOptions{
-		AccountKeeper:   app.AccountKeeper,
-		BankKeeper:      app.BankKeeper,
-		SignModeHandler: txConfig.SignModeHandler(),
-		FeegrantKeeper:  app.FeeGrantKeeper,
-		SigGasConsumer:  hybridSigGasConsumer,
-		SigVerifyOptions: []ante.SigVerificationDecoratorOption{
+	if txConfig.SignModeHandler() == nil {
+		panic("sign mode handler is required")
+	}
+	var inner sdk.AnteHandler
+	if !pqBindEnabledForRelease(UpgradeRelease) {
+		var err error
+		inner, err = ante.NewAnteHandler(ante.HandlerOptions{
+			AccountKeeper:   app.AccountKeeper,
+			BankKeeper:      app.BankKeeper,
+			SignModeHandler: txConfig.SignModeHandler(),
+			FeegrantKeeper:  app.FeeGrantKeeper,
+			SigGasConsumer:  hybridSigGasConsumer,
+			SigVerifyOptions: []ante.SigVerificationDecoratorOption{
+				ante.WithUnorderedTxGasCost(ante.DefaultUnorderedTxGasCost),
+				ante.WithMaxUnorderedTxTimeoutDuration(ante.DefaultMaxTimeoutDuration),
+			},
+		})
+		if err != nil {
+			panic(fmt.Errorf("ante handler: %w", err))
+		}
+	} else {
+		sigVerify := ante.NewSigVerificationDecorator(
+			app.AccountKeeper,
+			txConfig.SignModeHandler(),
 			ante.WithUnorderedTxGasCost(ante.DefaultUnorderedTxGasCost),
 			ante.WithMaxUnorderedTxTimeoutDuration(ante.DefaultMaxTimeoutDuration),
-		},
-	})
-	if err != nil {
-		panic(fmt.Errorf("ante handler: %w", err))
+		)
+		inner = sdk.ChainAnteDecorators(
+			ante.NewSetUpContextDecorator(),
+			ante.NewExtensionOptionsDecorator(nil),
+			ante.NewValidateBasicDecorator(),
+			ante.NewTxTimeoutHeightDecorator(),
+			ante.NewValidateMemoDecorator(app.AccountKeeper),
+			ante.NewConsumeGasForTxSizeDecorator(app.AccountKeeper),
+			ante.NewDeductFeeDecorator(app.AccountKeeper, app.BankKeeper, app.FeeGrantKeeper, nil),
+			pqBindSetPubKeyDecorator{
+				inner:  ante.NewSetPubKeyDecorator(app.AccountKeeper),
+				ak:     app.AccountKeeper,
+				keeper: app.PQBindKeeper,
+			},
+			ante.NewValidateSigCountDecorator(app.AccountKeeper),
+			pqBindSigVerifyDecorator{
+				ak:     app.AccountKeeper,
+				keeper: app.PQBindKeeper,
+				gas:    ante.NewSigGasConsumeDecorator(app.AccountKeeper, hybridSigGasConsumer),
+				verify: sigVerify,
+			},
+			ante.NewIncrementSequenceDecorator(app.AccountKeeper),
+		)
 	}
 	handler := func(ctx sdk.Context, tx sdk.Tx, simulate bool) (sdk.Context, error) {
-		return (hybridPubKeyDecorator{ak: app.AccountKeeper}).AnteHandle(ctx, tx, simulate, inner)
+		return (accountPubKeyDecorator{ak: app.AccountKeeper}).AnteHandle(ctx, tx, simulate, inner)
 	}
 	app.anteHandler = handler
 	app.SetAnteHandler(handler)

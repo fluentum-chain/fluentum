@@ -162,3 +162,111 @@ func TestProtoAndJSONRejectBadKeys(t *testing.T) {
 		})
 	}
 }
+
+func unmarshalHybridNoPanic(t *testing.T, raw []byte) {
+	t.Helper()
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			t.Fatalf("unmarshal panicked on %x: %v", raw, recovered)
+		}
+	}()
+	var pub hybridkeys.PubKey
+	if err := pub.Unmarshal(raw); err == nil {
+		t.Fatalf("PubKey.Unmarshal accepted malformed input %x", raw)
+	}
+	var priv hybridkeys.PrivKey
+	if err := priv.Unmarshal(raw); err == nil {
+		t.Fatalf("PrivKey.Unmarshal accepted malformed input %x", raw)
+	}
+}
+
+func TestUnmarshalRejectsMalformedVarintZeroPanic(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  []byte
+	}{
+		{
+			// Exact reproducer: length == math.MaxInt causes i+length signed int overflow if unchecked.
+			name: "max-int-length-overflow",
+			raw:  []byte{0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f},
+		},
+		{
+			name: "max-int-plus-one-length",
+			raw:  []byte{0x0a, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01},
+		},
+		{
+			// 10-byte varint with b[9] > 1 overflows uint64 shift and must not silently decode as 0.
+			name: "ten-byte-varint-uint64-overflow-zero-payload",
+			raw:  []byte{0x0a, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x02},
+		},
+		{
+			name: "ten-byte-varint-uint64-overflow-max",
+			raw:  []byte{0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02},
+		},
+		{
+			name: "ten-byte-varint-high-bit-set",
+			raw:  []byte{0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f},
+		},
+		{
+			name: "unterminated-varint",
+			raw:  []byte{0x0a, 0x80, 0x80},
+		},
+		{
+			name: "tag-only",
+			raw:  []byte{0x0a},
+		},
+		{
+			name: "truncated-payload",
+			raw:  []byte{0x0a, 0x05, 0x01, 0x02},
+		},
+		{
+			name: "huge-length-no-payload",
+			raw:  []byte{0x0a, 0xff, 0xff, 0xff, 0x7f},
+		},
+		{
+			name: "huge-length-short-payload",
+			raw:  append([]byte{0x0a, 0xff, 0xff, 0xff, 0x7f}, make([]byte, 16)...),
+		},
+		{
+			name: "overlong-eleven-byte-varint",
+			raw:  []byte{0x0a, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00},
+		},
+		{
+			name: "empty",
+			raw:  []byte{},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			unmarshalHybridNoPanic(t, tc.raw)
+		})
+	}
+}
+
+func TestUnmarshalMalformedVarintFuzzStyle(t *testing.T) {
+	seeds := [][]byte{
+		{0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f},
+		{0x0a, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x02},
+		{0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02},
+		{0x0a, 0x80, 0x80},
+		{0x0a, 0x05, 0x01},
+		{0x0a},
+	}
+	for _, seed := range seeds {
+		for n := 0; n <= len(seed); n++ {
+			unmarshalHybridNoPanic(t, seed[:n])
+		}
+		for i := range seed {
+			mutated := append([]byte(nil), seed...)
+			mutated[i] ^= 0xff
+			unmarshalHybridNoPanic(t, mutated)
+			mutated[i] = 0x00
+			unmarshalHybridNoPanic(t, mutated)
+			mutated[i] = 0x7f
+			unmarshalHybridNoPanic(t, mutated)
+			mutated[i] = 0x80
+			unmarshalHybridNoPanic(t, mutated)
+		}
+	}
+}

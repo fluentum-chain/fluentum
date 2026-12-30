@@ -1,12 +1,13 @@
 // Package hybridconn is the hybrid ML-KEM-768 and X25519 peer handshake.
 //
-// It is not the live transport. The P2P transport and the privval
-// socket still run the classical Station-to-Station handshake. Those
-// call sites are unchanged. Wiring this package in is a later
-// coordinated change, described in docs/adr/0005-hybrid-p2p-handshake.md.
+// The node calls Negotiate when [p2p] handshake is hybrid-preferred or
+// hybrid-required. The default, classical, does not call this package.
+// The privval socket does not call it either.
 //
 // The node identity is the Ed25519 node key. A consensus key, including
-// the hybrid ML-DSA-65 account and validator key, is rejected. The
-// handshake does not fall back to the classical Station-to-Station
-// exchange.
+// the hybrid ML-DSA-65 account and validator key, is rejected.
+// hybrid-preferred finishes the classical handshake when the peer does
+// not offer an encapsulation key. hybrid-required refuses that peer.
+// Negotiation and the downgrade that preferred mode allows are described
+// in docs/adr/0006-p2p-handshake-modes.md.
 package hybridconn

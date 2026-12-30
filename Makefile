@@ -12,11 +12,17 @@ TOOL_BIN := $(CURDIR)/$(BUILD_DIR)/tools
 
 COMMIT := $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 VERSION := stage2
+# PQ Step 2 ships as two binaries. Default is the Step 2a release, which
+# registers only pq-step2-enable-pure. Build the Step 2b binary with
+# UPGRADE_RELEASE=pq-step2b. See docs/pq-step2-upgrades.md.
+UPGRADE_RELEASE ?= pq-step2a
 VERSION_PKG := github.com/cosmos/cosmos-sdk/version
+APP_PKG := github.com/fluentum-chain/fluentum/app
 LD_VERSION := -X $(VERSION_PKG).Name=fluentum \
 	-X $(VERSION_PKG).AppName=$(APP) \
 	-X $(VERSION_PKG).Version=$(VERSION) \
-	-X $(VERSION_PKG).Commit=$(COMMIT)
+	-X $(VERSION_PKG).Commit=$(COMMIT) \
+	-X $(APP_PKG).UpgradeRelease=$(UPGRADE_RELEASE)
 
 .PHONY: build test lint vet vuln proto localnet release gcp-binary secrets licence tools install-hooks clean guards signing-guard fuzz-smoke workflow-safety prepare
 

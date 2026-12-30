@@ -10,9 +10,11 @@ import (
 )
 
 // ValidateGenesisAccounts rejects an auth genesis account whose public key
-// is present and is not the hybrid scheme. An account with no key yet is
-// left for the first transaction, which must carry a hybrid key.
-// InitChain and genesis validation both call this.
+// is present and is neither secp256k1 nor the hybrid scheme. An account
+// with no key yet is left for the first transaction, which must carry one
+// of those two keys. InitChain and genesis validation both call this.
+// Existing hybrid genesis accounts stay valid. This check does not rewrite
+// account state.
 func ValidateGenesisAccounts(cdc codec.Codec, state map[string]json.RawMessage) error {
 	raw, ok := state[authtypes.ModuleName]
 	if !ok {
@@ -30,7 +32,7 @@ func ValidateGenesisAccounts(cdc codec.Codec, state map[string]json.RawMessage) 
 		if acc == nil || acc.GetPubKey() == nil {
 			continue
 		}
-		if err := requireHybridPubKey(acc.GetPubKey()); err != nil {
+		if err := requireAccountPubKey(acc.GetPubKey()); err != nil {
 			return fmt.Errorf("genesis account %s: %w", acc.GetAddress(), err)
 		}
 	}

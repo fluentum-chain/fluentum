@@ -410,6 +410,9 @@ func createCometTransport(
 		peerFilters = []p2p.PeerFilterFunc{}
 	)
 
+	transport.SetHandshake(config.P2P.Handshake)
+	transport.SetPQIdentity(config.P2P.PQIdentityMode, config.PQNodeKeyFile())
+
 	if !config.P2P.AllowDuplicateIP {
 		connFilters = append(connFilters, p2p.ConnDuplicateIPFilter())
 	}

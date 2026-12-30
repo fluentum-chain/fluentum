@@ -18,13 +18,18 @@ has no value. Fluentum has never deployed FLUM as a real token.
 
 ## Signing
 
-Transaction signing is hybrid ML-DSA-65 + Ed25519
-(`hybrid_ed25519_ml_dsa_65`). Classical-only accounts are rejected on this
-chain. `crypto/hybrid` forwards that scheme to
-`github.com/fluentum-chain/hybrid-pq/sig` v0.1.0.
+User accounts default to secp256k1, the key Keplr and Leap sign with.
+A hybrid Ed25519 + ML-DSA-65 account
+(`hybrid_ed25519_ml_dsa_65`) is opt-in via
+`--key-type hybrid_ed25519_ml_dsa_65`. Other account key types,
+including Ed25519-only, pure ML-DSA-65, and multisig, are rejected.
+Validator votes stay on the hybrid scheme. `crypto/hybrid` forwards
+that scheme to `github.com/fluentum-chain/hybrid-pq/sig` v0.1.0.
 
-The node-to-node (p2p) handshake is still classical. A post-quantum
-handshake and pure post-quantum signing are later stages, with no dates.
+The node key is Ed25519. Peer encryption can be the hybrid ML-KEM-768
+and X25519 handshake (`docs/adr/0006-p2p-handshake-modes.md`). That is
+encrypted transport. It is not a post-quantum node identity, and it is
+not a pure post-quantum signature. There is no mainnet.
 
 ## Token and faucet
 
@@ -36,20 +41,22 @@ has no value.
 
 ## Wallet
 
-`fluentumd keys add` derives accounts on BIP-44 coin type 4400 by default
-(`m/44'/4400'/0'/0/0`). `fluentumd tx` signs with the key stored in the
-keyring. SLIP-44 coin type 4400 is registered as FLUM. The display ticker
-is FLUM. The genesis validator account keys were created
-with `--coin-type 4400`, which matches this default.
+`fluentumd keys add` derives a secp256k1 account on BIP-44 coin type 118
+(`m/44'/118'/0'/0/0`). 118 is the coin type Keplr and Leap use when a
+chain-registry entry does not override it. SLIP-44 coin type 4400 is
+still registered as FLUM. A later chain-registry entry should set
+`coinType` to 118 so those wallets match this default.
 
-A testnet key derived earlier on coin type 118 comes out as a different
-address from the same mnemonic. A key already stored in a keyring is
-unchanged. Recover that mnemonic with `--coin-type 118` when the old
-address is required. The migration note is in `docs/adr/0002-naming.md`.
+`fluentumd tx` signs with the key stored in the keyring. This change
+does not re-derive a stored key. Genesis and operator mnemonics that
+were derived with `--coin-type 4400` recover to the same address only
+with `--coin-type 4400`. The new default derives a different, empty
+address from that mnemonic. The note is in `docs/adr/0002-naming.md`.
 
 ```bash
-fluentumd keys add mykey --key-type hybrid_ed25519_ml_dsa_65
+fluentumd keys add mykey
 fluentumd keys show mykey --address
+fluentumd keys add pqkey --key-type hybrid_ed25519_ml_dsa_65 --coin-type 4400
 ```
 
 Any `fluentumd tx` command on the public testnet needs gas flags, for
@@ -102,9 +109,12 @@ a pull request into `main`. See `docs/ci.md` and `docs/CHECKS.md`.
 ## What does not work
 
 - There is no mainnet.
-- The node-to-node (p2p) handshake is still classical. A post-quantum
-  handshake and pure post-quantum signing are later stages, with no dates.
-- Cosmos EVM and IBC are not in this branch.
+- The node key is Ed25519. The hybrid P2P handshake is encrypted
+  transport only. Pure post-quantum signatures are not the account or
+  consensus scheme.
+- Cosmos EVM, zero-knowledge proofs, and IBC are not in this branch.
+  secp256k1 accounts are the signature type a later IBC module would
+  expect. They do not add IBC.
 - No throughput or latency number is stated. None has been measured.
 
 ## Names
@@ -115,7 +125,7 @@ a pull request into `main`. See `docs/ci.md` and `docs/CHECKS.md`.
 | Base denomination | `uflumx` (6 decimals, display ticker FLUM, display denomination `flumx`) |
 | Local chain ids | `fluentum-local-1`, `fluentum-local-4` |
 | Testnet chain id | `fluentum-testnet-1` |
-| BIP-44 coin type | 4400 (`m/44'/4400'/0'/0/0`). SLIP-44 coin type 4400 is registered as FLUM |
+| BIP-44 coin type | 118 for new keys (`m/44'/118'/0'/0/0`). SLIP-44 coin type 4400 is registered as FLUM. Recover a 4400 mnemonic with `--coin-type 4400` |
 
 The four-validator local network uses `fluentum-local-4` so it does not
 share the public testnet id. See `docs/adr/0002-naming.md` and
@@ -128,8 +138,8 @@ share the public testnet id. See `docs/adr/0002-naming.md` and
 | Chain id | `fluentum-testnet-1` |
 | Chain start | Block 1, 9 December 2026 (a new chain) |
 | Validators | 4 at genesis; outside validators can join |
-| Signing | Hybrid ML-DSA-65 + Ed25519; classical-only accounts are rejected |
-| P2P handshake | Still classical; a post-quantum handshake is a later stage, with no date |
+| Signing | secp256k1 accounts by default; hybrid accounts opt-in; validator votes stay hybrid Ed25519 + ML-DSA-65 |
+| P2P handshake | Hybrid ML-KEM-768 and X25519 transport when configured. Node identity stays Ed25519 |
 | Release ref | `15b66137`, consensus-identical with the live binary build |
 | Consensus | CometBFT v0.40.0 |
 | Application | Cosmos SDK v0.55.1 (binary `fluentumd`) |

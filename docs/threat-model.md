@@ -54,8 +54,10 @@ new draft. Validator RPC remains private. Testnet tokens have no value.
 
 ## Residual risk
 
-The P2P handshake design for ML-KEM-768 and X25519 is ADR 0005. It is
-not the handshake the live process runs.
+The P2P handshake modes are ADR 0006. The default is classical. A
+preferred node can be pushed onto X25519 by an on-path attacker who
+strips both ML-KEM offers. Required mode refuses that. The node id
+stays Ed25519.
 
 The live testnet inherits vulnerabilities in the SDK or CometBFT.
 Private vulnerability reporting is not enabled on the GitHub repository
