@@ -24,7 +24,7 @@ func transcriptStart() []byte {
 // The length prefixes make two different splits of the same bytes
 // hash to different states.
 func absorb(prev []byte, label string, data []byte) ([]byte, error) {
-	if len(label) > 0xffff || len(data) > 0xffffffff {
+	if len(label) > 0xffff || uint64(len(data)) > 0xffffffff {
 		return nil, errors.New("hybridconn: transcript field too large")
 	}
 	h := sha256.New()
