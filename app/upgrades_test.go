@@ -115,6 +115,7 @@ func setupAppWithFundedValidator(t *testing.T) (*FluentumApp, *hybridkeys.PrivKe
 }
 
 func TestPQStep2EnablePureAndRotateAndDeprecateHybrid(t *testing.T) {
+	pinUpgradeRelease(t, UpgradeReleasePQStep2a)
 	application, _, valAddr, valAcc := setupAppWithFundedValidator(t)
 
 	// 1. Before Step 2a upgrade, only hybrid_ed25519_ml_dsa_65 is allowed.
@@ -303,6 +304,7 @@ func TestPQStep2EnablePureAndRotateAndDeprecateHybrid(t *testing.T) {
 }
 
 func TestPQStep2DeprecateHybridRefusesUnbondingAndJailedValidators(t *testing.T) {
+	pinUpgradeRelease(t, UpgradeReleasePQStep2a)
 	for _, tc := range []struct {
 		name   string
 		status stakingtypes.BondStatus
@@ -364,6 +366,7 @@ func finalizeAndCommit(t *testing.T, application *FluentumApp, height int64, has
 }
 
 func TestPQStep2BothHandlersHaltWhenSchedulingFutureUpgrade(t *testing.T) {
+	pinUpgradeRelease(t, UpgradeReleasePQStep2a)
 	application, _, _, _ := setupAppWithFundedValidator(t)
 	ctx := committedContext(application)
 
@@ -639,6 +642,7 @@ func TestPQStep2TwoReleaseUpgradeSequence(t *testing.T) {
 }
 
 func TestPQStep2ScheduledUpgradeViaFinalizeBlock(t *testing.T) {
+	pinUpgradeRelease(t, UpgradeReleasePQStep2a)
 	application, _, _, _ := setupAppWithFundedValidator(t)
 	ctx := committedContext(application)
 
@@ -713,6 +717,7 @@ func TestAnteAndGasSimulationSupportPurePQAccountKey(t *testing.T) {
 }
 
 func TestPQStep2DeprecateHybridRefusesPendingRotationToHybrid(t *testing.T) {
+	pinUpgradeRelease(t, UpgradeReleasePQStep2a)
 	application, _, valAddr, _ := setupAppWithFundedValidator(t)
 	ctx := committedContext(application)
 	fromVM := application.ModuleManager.GetVersionMap()
@@ -753,6 +758,7 @@ func TestPQStep2DeprecateHybridRefusesPendingRotationToHybrid(t *testing.T) {
 }
 
 func TestPQStep2DeprecateHybridPendingRotationErrorOrderIsDeterministic(t *testing.T) {
+	pinUpgradeRelease(t, UpgradeReleasePQStep2a)
 	application, _, valAddr1, _ := setupAppWithFundedValidator(t)
 	ctx := committedContext(application)
 	fromVM := application.ModuleManager.GetVersionMap()
@@ -788,6 +794,63 @@ func TestPQStep2DeprecateHybridPendingRotationErrorOrderIsDeterministic(t *testi
 			t.Fatalf("pending rotation error changed across runs:\n%s\n%s", first, got)
 		}
 	}
+}
+
+func TestPQStep2DeprecateHybridNilPendingPubkeyErrorIsDeterministic(t *testing.T) {
+	pinUpgradeRelease(t, UpgradeReleasePQStep2a)
+	application, _, valAddr1, _ := setupAppWithFundedValidator(t)
+	ctx := committedContext(application)
+	fromVM := application.ModuleManager.GetVersionMap()
+
+	if _, err := application.pqStep2EnablePureUpgradeHandler(ctx, upgradetypes.Plan{Name: UpgradeNamePQStep2EnablePure, Height: 2}, fromVM); err != nil {
+		t.Fatal(err)
+	}
+
+	valAddr2 := addBondedHybridValidator(t, application, ctx, "val-2")
+	valAddr3 := addBondedHybridValidator(t, application, ctx, "val-3")
+	for _, valAddr := range []sdk.ValAddress{valAddr1, valAddr2, valAddr3} {
+		placePureWithNilPendingRotation(t, application, ctx, valAddr)
+	}
+
+	rawKeys := []string{string(valAddr1), string(valAddr2), string(valAddr3)}
+	sort.Strings(rawKeys)
+	want := sdk.ValAddress([]byte(rawKeys[0])).String()
+
+	var first string
+	for i := 0; i < 30; i++ {
+		_, err := application.pqStep2DeprecateHybridUpgradeHandler(ctx, upgradetypes.Plan{Name: UpgradeNamePQStep2DeprecateHybrid, Height: 3}, fromVM)
+		if err == nil || !strings.Contains(err.Error(), "nil pubkey") {
+			t.Fatalf("iteration %d: got %v, want nil-pubkey refusal", i, err)
+		}
+		got := err.Error()
+		if !strings.Contains(got, want) {
+			t.Fatalf("iteration %d: nil-pubkey error %q does not name lowest-sorted validator %s", i, got, want)
+		}
+		if i == 0 {
+			first = got
+			continue
+		}
+		if got != first {
+			t.Fatalf("nil-pubkey error changed across runs:\n%s\n%s", first, got)
+		}
+	}
+}
+
+func placePureWithNilPendingRotation(t *testing.T, application *FluentumApp, ctx sdk.Context, valAddr sdk.ValAddress) {
+	t.Helper()
+	purePriv, err := purepqkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := application.StakingKeeper.ApplyConsKeyRotation(ctx, valAddr, purePriv.PubKey()); err != nil {
+		t.Fatal(err)
+	}
+	emptyAny, err := application.AppCodec().Marshal(&codectypes.Any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := ctx.KVStore(application.keys[stakingtypes.StoreKey])
+	store.Set(stakingtypes.GetConsKeyRotationApplyQueueKey(ctx.BlockHeight()+2, valAddr), emptyAny)
 }
 
 func addBondedHybridValidator(t *testing.T, application *FluentumApp, ctx sdk.Context, moniker string) sdk.ValAddress {

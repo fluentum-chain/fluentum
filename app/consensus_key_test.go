@@ -46,6 +46,13 @@ func newTestAppForRelease(release string) *FluentumApp {
 	return newTestApp()
 }
 
+func pinUpgradeRelease(t *testing.T, release string) {
+	t.Helper()
+	prev := UpgradeRelease
+	UpgradeRelease = release
+	t.Cleanup(func() { UpgradeRelease = prev })
+}
+
 func fundedGenesis(t *testing.T, application *FluentumApp, addr sdk.AccAddress, pub cryptotypes.PubKey) []byte {
 	t.Helper()
 	state := application.DefaultGenesis()
