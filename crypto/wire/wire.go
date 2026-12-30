@@ -27,6 +27,7 @@ func init() {
 	cryptoenc.HybridKeyType = hybrid.KeyType
 	cryptoenc.HybridPubKeyToProto = toCometBytes
 	cryptoenc.HybridPubKeyFromProto = fromCometBytes
+	cryptoenc.ExtraPubKeyFromTypeAndBytes = extraPubKeyFromTypeAndBytes
 	cryptocodec.ExtraToCmtProto = toSDKProto
 	cryptocodec.ExtraFromCmtProto = fromSDKProto
 	genutil.ExtraValidatorPrivKey = consensusPrivateKey
@@ -41,6 +42,20 @@ func toCometBytes(key cmtcrypto.PubKey) ([]byte, bool) {
 	default:
 		return nil, false
 	}
+}
+
+func extraPubKeyFromTypeAndBytes(pkType string, raw []byte) (cmtcrypto.PubKey, bool, error) {
+	if pkType != purepq.KeyType {
+		return nil, false, nil
+	}
+	pub, err := fromCometBytes(raw)
+	if err != nil {
+		return nil, true, err
+	}
+	if pub.Type() != purepq.KeyType {
+		return nil, true, fmt.Errorf("wire: type %s does not match scheme-tagged key type %s", pkType, pub.Type())
+	}
+	return pub, true, nil
 }
 
 func fromCometBytes(raw []byte) (cmtcrypto.PubKey, error) {
