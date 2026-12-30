@@ -196,8 +196,7 @@ func TestKeysAddOSBackend(t *testing.T) {
 	case got := <-done:
 		out, err = got.out, got.err
 	case <-time.After(8 * time.Second):
-		t.Log("os keyring backend timed out")
-		return
+		t.Skip("os keyring backend timed out")
 	}
 	if err != nil {
 		if osKeyringUnavailable(err) {

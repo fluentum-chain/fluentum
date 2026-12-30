@@ -2,10 +2,12 @@ package app
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	"github.com/cosmos/cosmos-sdk/types/tx/signing"
 	"github.com/cosmos/cosmos-sdk/x/auth/ante"
 	authsigning "github.com/cosmos/cosmos-sdk/x/auth/signing"
 
@@ -66,7 +68,13 @@ func (d pqBindSetPubKeyDecorator) setBoundPubKeys(ctx sdk.Context, tx sdk.Tx, si
 	if len(pubkeys) != len(signers) {
 		return ctx, fmt.Errorf("expected %d signer infos, got %d", len(signers), len(pubkeys))
 	}
+	signerStrs := make([]string, len(signers))
 	for i, pk := range pubkeys {
+		var err error
+		signerStrs[i], err = d.ak.AddressCodec().BytesToString(signers[i])
+		if err != nil {
+			return ctx, err
+		}
 		if pk == nil {
 			if simulate {
 				continue
@@ -98,17 +106,81 @@ func (d pqBindSetPubKeyDecorator) setBoundPubKeys(ctx sdk.Context, tx sdk.Tx, si
 		}
 		d.ak.SetAccount(ctx, acc)
 	}
+
+	sigTx, ok := tx.(authsigning.SigVerifiableTx)
+	if !ok {
+		return ctx, fmt.Errorf("tx does not expose signatures")
+	}
+	sigs, err := sigTx.GetSignaturesV2()
+	if err != nil {
+		return ctx, err
+	}
+	isUnordered := false
+	if utx, ok := tx.(sdk.TxWithUnordered); ok && utx.GetUnordered() {
+		isUnordered = true
+	}
+	var events sdk.Events
+	for i, sig := range sigs {
+		if i >= len(signerStrs) {
+			break
+		}
+		if !isUnordered {
+			events = append(events, sdk.NewEvent(sdk.EventTypeTx,
+				sdk.NewAttribute(sdk.AttributeKeyAccountSequence, fmt.Sprintf("%s/%d", signerStrs[i], sig.Sequence)),
+			))
+		}
+		sigBzs, err := flattenBoundSignatures(sig.Data)
+		if err != nil {
+			return ctx, err
+		}
+		for _, sigBz := range sigBzs {
+			events = append(events, sdk.NewEvent(sdk.EventTypeTx,
+				sdk.NewAttribute(sdk.AttributeKeySignature, base64.StdEncoding.EncodeToString(sigBz)),
+			))
+		}
+	}
+	ctx.EventManager().EmitEvents(events)
 	return next(ctx, tx, simulate)
+}
+
+func flattenBoundSignatures(data signing.SignatureData) ([][]byte, error) {
+	switch typed := data.(type) {
+	case *signing.SingleSignatureData:
+		if typed == nil {
+			return nil, fmt.Errorf("signature data is required")
+		}
+		return [][]byte{typed.Signature}, nil
+	case *signing.MultiSignatureData:
+		if typed == nil {
+			return nil, fmt.Errorf("signature data is required")
+		}
+		var out [][]byte
+		for _, child := range typed.Signatures {
+			part, err := flattenBoundSignatures(child)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, part...)
+		}
+		return out, nil
+	default:
+		return nil, fmt.Errorf("unexpected signature data type %T", data)
+	}
 }
 
 // pqBindSigVerifyDecorator swaps a bound account's stored secp256k1 key
 // for the bound pure key for gas consumption and signature verification,
-// then restores the secp256k1 key so the account record is unchanged.
+// then restores the secp256k1 key before later decorators run.
 type pqBindSigVerifyDecorator struct {
 	ak     ante.AccountKeeper
 	keeper pqbind.Keeper
 	gas    sdk.AnteDecorator
 	verify sdk.AnteDecorator
+}
+
+type boundRestore struct {
+	addr sdk.AccAddress
+	orig cryptotypes.PubKey
 }
 
 func (d pqBindSigVerifyDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, next sdk.AnteHandler) (sdk.Context, error) {
@@ -126,13 +198,15 @@ func (d pqBindSigVerifyDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulat
 	if err != nil {
 		return ctx, err
 	}
-	type restore struct {
-		acc  sdk.AccountI
-		orig cryptotypes.PubKey
-	}
-	var restores []restore
+
+	seen := make(map[string]struct{}, len(signers))
+	var restores []boundRestore
 	for i, pk := range pubkeys {
 		if i >= len(signers) || pk == nil {
+			continue
+		}
+		addrKey := string(signers[i])
+		if _, dup := seen[addrKey]; dup {
 			continue
 		}
 		matched, err := d.keeper.MatchesBoundKey(ctx, signers[i], pk)
@@ -154,15 +228,37 @@ func (d pqBindSigVerifyDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulat
 			return ctx, err
 		}
 		d.ak.SetAccount(ctx, acc)
-		restores = append(restores, restore{acc: acc, orig: orig})
+		seen[addrKey] = struct{}{}
+		restores = append(restores, boundRestore{addr: append(sdk.AccAddress(nil), signers[i]...), orig: orig})
+	}
+
+	restored := false
+	restore := func() error {
+		for _, item := range restores {
+			acc := d.ak.GetAccount(ctx, item.addr)
+			if acc == nil {
+				return fmt.Errorf("account missing while restoring bound pubkey")
+			}
+			if err := acc.SetPubKey(item.orig); err != nil {
+				return err
+			}
+			d.ak.SetAccount(ctx, acc)
+		}
+		restored = true
+		return nil
 	}
 	defer func() {
-		for _, item := range restores {
-			_ = item.acc.SetPubKey(item.orig)
-			d.ak.SetAccount(ctx, item.acc)
+		if !restored {
+			_ = restore()
 		}
 	}()
+
 	return d.gas.AnteHandle(ctx, tx, simulate, func(ctx sdk.Context, tx sdk.Tx, simulate bool) (sdk.Context, error) {
-		return d.verify.AnteHandle(ctx, tx, simulate, next)
+		return d.verify.AnteHandle(ctx, tx, simulate, func(ctx sdk.Context, tx sdk.Tx, simulate bool) (sdk.Context, error) {
+			if err := restore(); err != nil {
+				return ctx, err
+			}
+			return next(ctx, tx, simulate)
+		})
 	})
 }

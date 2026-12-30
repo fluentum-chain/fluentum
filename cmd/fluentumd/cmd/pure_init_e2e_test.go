@@ -43,7 +43,7 @@ func TestInitPureConsensusProducesBlocks(t *testing.T) {
 
 	run("init", "pure-node", "--chain-id", "fluentum-pure-1", "--home", home, "--consensus-key-algo", "pure_ml_dsa_65")
 	run("keys", "add", "val", "--keyring-backend", "test", "--home", home, "--output", "json")
-	addrOut, err := exec.Command(bin, "keys", "show", "val", "--address", "--keyring-backend", "test", "--home", home).CombinedOutput() //nolint:gosec // G204: bin is the test-built fluentumd under t.TempDir()
+	addrOut, err := exec.Command(bin, "keys", "show", "val", "--address", "--keyring-backend", "test", "--home", home).Output() //nolint:gosec // G204: bin is the test-built fluentumd under t.TempDir()
 	if err != nil {
 		t.Fatalf("keys show: %v\n%s", err, addrOut)
 	}

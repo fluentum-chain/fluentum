@@ -32,6 +32,11 @@ const (
 	// SchemeID is Fluentum signing scheme id 2.
 	SchemeID = purepq.SchemeMLDSA65
 
+	// ClassicalSignatureLen is the secp256k1 signature length accepted on a bind.
+	ClassicalSignatureLen = 64
+	// MaxChainIDLen bounds the chain-id field on a binding message.
+	MaxChainIDLen = 128
+
 	msgProtoName         = "fluentum.pqbind.v1.MsgBindAccountPQKey"
 	msgResponseProtoName = "fluentum.pqbind.v1.MsgBindAccountPQKeyResponse"
 	protoFile            = "fluentum/pqbind/v1/tx.proto"

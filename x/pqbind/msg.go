@@ -39,11 +39,14 @@ func (msg *MsgBindAccountPQKey) ValidateBasic() error {
 	if msg.ChainID == "" {
 		return fmt.Errorf("pqbind: chain id is empty")
 	}
+	if len(msg.ChainID) > MaxChainIDLen {
+		return fmt.Errorf("pqbind: chain id is longer than %d bytes", MaxChainIDLen)
+	}
 	if err := purepq.ParsePublicKey(msg.PQPubKey); err != nil {
 		return fmt.Errorf("pqbind: pq public key: %w", err)
 	}
-	if len(msg.ClassicalSignature) == 0 {
-		return fmt.Errorf("pqbind: classical signature is empty")
+	if len(msg.ClassicalSignature) != ClassicalSignatureLen {
+		return fmt.Errorf("pqbind: classical signature must be %d bytes", ClassicalSignatureLen)
 	}
 	if err := purepq.ParseSignature(msg.PQSignature); err != nil {
 		return fmt.Errorf("pqbind: pq signature: %w", err)

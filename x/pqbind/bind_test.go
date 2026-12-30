@@ -93,6 +93,36 @@ func TestMsgRoundTrip(t *testing.T) {
 	}
 }
 
+func TestValidateBasicBoundsChainIDAndClassicalSignature(t *testing.T) {
+	priv, err := purepqkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, err := priv.Sign([]byte("payload"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := &MsgBindAccountPQKey{
+		Account:            sdk.AccAddress(bytes.Repeat([]byte{1}, 20)).String(),
+		ChainID:            "chain",
+		PQPubKey:           priv.PubKey().Bytes(),
+		ClassicalSignature: bytes.Repeat([]byte{1}, ClassicalSignatureLen),
+		PQSignature:        sig,
+	}
+	if err := msg.ValidateBasic(); err != nil {
+		t.Fatal(err)
+	}
+	msg.ClassicalSignature = bytes.Repeat([]byte{1}, ClassicalSignatureLen-1)
+	if err := msg.ValidateBasic(); err == nil {
+		t.Fatal("short classical signature accepted")
+	}
+	msg.ClassicalSignature = bytes.Repeat([]byte{1}, ClassicalSignatureLen)
+	msg.ChainID = string(bytes.Repeat([]byte{'a'}, MaxChainIDLen+1))
+	if err := msg.ValidateBasic(); err == nil {
+		t.Fatal("overlong chain id accepted")
+	}
+}
+
 func TestBindingStoreRoundTripAndTruncation(t *testing.T) {
 	raw, err := marshalBinding(Binding{
 		Account:      "flu1abc",

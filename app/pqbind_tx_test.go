@@ -5,11 +5,15 @@ import (
 	"testing"
 	"time"
 
+	"cosmossdk.io/math"
 	abci "github.com/cometbft/cometbft/abci/types"
 	sdkmldsa "github.com/cosmos/cosmos-sdk/crypto/keys/mldsa65"
 	sdksecp "github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	"github.com/cosmos/cosmos-sdk/types/tx/signing"
+	authsigning "github.com/cosmos/cosmos-sdk/x/auth/signing"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 
 	hybridkeys "github.com/fluentum-chain/fluentum/crypto/keys/hybrid"
@@ -44,6 +48,186 @@ func TestPQBindHappyPathAndSecpStillWorks(t *testing.T) {
 
 	// The bound pure key can also sign for the same account.
 	assertBankSendWithPub(t, application, pqPriv, addr, application.LastBlockHeight()+1)
+}
+
+func TestBoundPureKeySequenceIncrementsAndReplayRejected(t *testing.T) {
+	application, secpPriv, addr := fundedSecpApp(t)
+	pqPriv, err := purepqkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	deliverBind(t, application, secpPriv, pqPriv, ChainIDLocal, false)
+
+	beforeSeq := application.AccountKeeper.GetAccount(committedContext(application), addr).GetSequence()
+	to := sdk.AccAddress([]byte("recipient-address----"))
+	msg := banktypes.NewMsgSend(addr, to, sdk.NewCoins(sdk.NewInt64Coin(BaseDenom, 25)))
+	txBytes := signedMsgTx(t, application, pqPriv, addr, msg)
+
+	checkRes, err := application.CheckTx(&abci.RequestCheckTx{Tx: txBytes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checkRes.Code != 0 {
+		t.Fatalf("CheckTx bound pure-key send: code=%d log=%s", checkRes.Code, checkRes.Log)
+	}
+
+	deliverTx(t, application, application.LastBlockHeight()+1, txBytes, true)
+	acc := application.AccountKeeper.GetAccount(committedContext(application), addr)
+	if acc.GetSequence() != beforeSeq+1 {
+		t.Fatalf("DeliverTx sequence = %d, want %d", acc.GetSequence(), beforeSeq+1)
+	}
+	if acc.GetPubKey() == nil || acc.GetPubKey().Type() != "secp256k1" || len(acc.GetPubKey().Bytes()) != 33 {
+		t.Fatalf("stored pubkey after bound pure-key tx: type=%v len=%d", acc.GetPubKey(), len(acc.GetPubKey().Bytes()))
+	}
+	afterFirst := application.BankKeeper.GetBalance(committedContext(application), to, BaseDenom)
+	if !afterFirst.Amount.Equal(math.NewInt(25)) {
+		t.Fatalf("recipient after first send %s", afterFirst)
+	}
+
+	replayCheck, err := application.CheckTx(&abci.RequestCheckTx{Tx: txBytes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replayCheck.Code == 0 {
+		t.Fatal("CheckTx accepted replay of bound pure-key tx")
+	}
+	replay := deliverTx(t, application, application.LastBlockHeight()+1, txBytes, false)
+	if replay.Code == 0 {
+		t.Fatal("DeliverTx accepted replay of bound pure-key tx")
+	}
+	afterReplay := application.BankKeeper.GetBalance(committedContext(application), to, BaseDenom)
+	if !afterReplay.Amount.Equal(afterFirst.Amount) {
+		t.Fatalf("recipient changed on replay: %s -> %s", afterFirst, afterReplay)
+	}
+}
+
+func TestBoundPureKeyCheckTxAnteIncrementsSequence(t *testing.T) {
+	application, secpPriv, addr := fundedSecpApp(t)
+	pqPriv, err := purepqkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	deliverBind(t, application, secpPriv, pqPriv, ChainIDLocal, false)
+
+	before := application.AccountKeeper.GetAccount(committedContext(application), addr)
+	msg := banktypes.NewMsgSend(addr, sdk.AccAddress([]byte("recipient-address----")), sdk.NewCoins(sdk.NewInt64Coin(BaseDenom, 25)))
+	txBytes := signedMsgTx(t, application, pqPriv, addr, msg)
+	tx, err := application.TxConfig().TxDecoder()(txBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := committedContext(application).WithExecMode(sdk.ExecModeCheck).WithGasMeter(storetypes.NewInfiniteGasMeter())
+	newCtx, err := application.AnteHandler()(ctx, tx, false)
+	if err != nil {
+		t.Fatalf("CheckTx ante: %v", err)
+	}
+	acc := application.AccountKeeper.GetAccount(newCtx, addr)
+	if acc.GetSequence() != before.GetSequence()+1 {
+		t.Fatalf("CheckTx ante sequence = %d, want %d", acc.GetSequence(), before.GetSequence()+1)
+	}
+	if acc.GetPubKey() == nil || acc.GetPubKey().Type() != "secp256k1" || len(acc.GetPubKey().Bytes()) != 33 {
+		t.Fatalf("CheckTx ante left stored pubkey as %v", acc.GetPubKey())
+	}
+}
+
+func TestBoundPureKeyDuplicateSignerDoesNotPersistPureKey(t *testing.T) {
+	application, secpPriv, addr := fundedSecpApp(t)
+	pqPriv, err := purepqkeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	deliverBind(t, application, secpPriv, pqPriv, ChainIDLocal, false)
+
+	to := sdk.AccAddress([]byte("recipient-address----"))
+	msg := banktypes.NewMsgSend(addr, to, sdk.NewCoins(sdk.NewInt64Coin(BaseDenom, 5)))
+	txBytes := signedMsgTx(t, application, pqPriv, addr, msg)
+	decoded, err := application.TxConfig().TxDecoder()(txBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dup := duplicateSignerTx{Tx: decoded, copies: 2}
+	ctx := committedContext(application).WithExecMode(sdk.ExecModeFinalize).WithGasMeter(storetypes.NewInfiniteGasMeter())
+	dec := pqBindSigVerifyDecorator{
+		ak:     application.AccountKeeper,
+		keeper: application.PQBindKeeper,
+		gas:    nopAnte{},
+		verify: nopAnte{},
+	}
+	if _, err := dec.AnteHandle(ctx, dup, false, func(ctx sdk.Context, _ sdk.Tx, _ bool) (sdk.Context, error) {
+		acc := application.AccountKeeper.GetAccount(ctx, addr)
+		if err := acc.SetSequence(acc.GetSequence() + 1); err != nil {
+			return ctx, err
+		}
+		application.AccountKeeper.SetAccount(ctx, acc)
+		return ctx, nil
+	}); err != nil {
+		t.Fatalf("duplicate bound signer ante: %v", err)
+	}
+	acc := application.AccountKeeper.GetAccount(ctx, addr)
+	if acc.GetPubKey() == nil || acc.GetPubKey().Type() != "secp256k1" || len(acc.GetPubKey().Bytes()) != 33 {
+		t.Fatalf("duplicate signer persisted non-secp key: %v", acc.GetPubKey())
+	}
+	if !bytes.Equal(acc.GetPubKey().Bytes(), secpPriv.PubKey().Bytes()) {
+		t.Fatal("duplicate signer changed the stored secp256k1 key")
+	}
+}
+
+type nopAnte struct{}
+
+func (nopAnte) AnteHandle(ctx sdk.Context, _ sdk.Tx, _ bool, next sdk.AnteHandler) (sdk.Context, error) {
+	return next(ctx, nil, false)
+}
+
+type duplicateSignerTx struct {
+	sdk.Tx
+	copies int
+}
+
+func (tx duplicateSignerTx) GetSigners() ([][]byte, error) {
+	signers, err := tx.Tx.(interface{ GetSigners() ([][]byte, error) }).GetSigners()
+	if err != nil {
+		return nil, err
+	}
+	if len(signers) == 0 {
+		return signers, nil
+	}
+	out := make([][]byte, 0, tx.copies)
+	for i := 0; i < tx.copies; i++ {
+		out = append(out, append([]byte(nil), signers[0]...))
+	}
+	return out, nil
+}
+
+func (tx duplicateSignerTx) GetPubKeys() ([]cryptotypes.PubKey, error) {
+	keys, err := tx.Tx.(interface {
+		GetPubKeys() ([]cryptotypes.PubKey, error)
+	}).GetPubKeys()
+	if err != nil {
+		return nil, err
+	}
+	if len(keys) == 0 {
+		return keys, nil
+	}
+	out := make([]cryptotypes.PubKey, tx.copies)
+	for i := 0; i < tx.copies; i++ {
+		out[i] = keys[0]
+	}
+	return out, nil
+}
+
+func (tx duplicateSignerTx) GetSignaturesV2() ([]signing.SignatureV2, error) {
+	sigs, err := tx.Tx.(authsigning.SigVerifiableTx).GetSignaturesV2()
+	if err != nil {
+		return nil, err
+	}
+	if len(sigs) == 0 {
+		return sigs, nil
+	}
+	out := make([]signing.SignatureV2, tx.copies)
+	for i := 0; i < tx.copies; i++ {
+		out[i] = sigs[0]
+	}
+	return out, nil
 }
 
 func TestPQBindReplayRejected(t *testing.T) {
