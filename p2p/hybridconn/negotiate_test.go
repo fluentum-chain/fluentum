@@ -270,7 +270,7 @@ func (h *holdWritesAfterOffer) Write(p []byte) (int, error) {
 		case <-time.After(h.timeout):
 			closePipeEnds(h.closeEnds...)
 			if h.tb != nil {
-				h.tb.Fatal(errAuthWriteTimeout)
+				h.tb.Error(errAuthWriteTimeout)
 			}
 			return 0, errAuthWriteTimeout
 		}
@@ -338,7 +338,7 @@ func (b *bufferedConn) Close() error {
 	case <-time.After(2 * time.Second):
 		_ = b.ReadWriteCloser.Close()
 		if b.tb != nil {
-			b.tb.Fatal("bufferedConn close drain timed out")
+			b.tb.Error("bufferedConn close drain timed out")
 		}
 		return errors.New("bufferedConn close drain timed out")
 	}
