@@ -129,9 +129,14 @@ func WriteFileAtomic(filename string, data []byte, perm os.FileMode) (err error)
 		return err
 	}
 	// Fsync parent directory so the rename is durable across power loss.
-	if dir, err := os.Open(filepath.Dir(filename)); err == nil {
-		_ = dir.Sync()
-		_ = dir.Close()
+	dirFile, err := os.Open(filepath.Dir(filename))
+	if err != nil {
+		return err
 	}
-	return nil
+	syncErr := dirFile.Sync()
+	closeErr := dirFile.Close()
+	if syncErr != nil {
+		return syncErr
+	}
+	return closeErr
 }

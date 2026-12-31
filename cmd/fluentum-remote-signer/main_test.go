@@ -360,7 +360,7 @@ func TestValidatedRequestHandlerNoPanicOnMalformedInput(t *testing.T) {
 					t.Fatalf("handler panicked on %s: %v", tc.name, r)
 				}
 			}()
-			handler := newValidatedRequestHandler(nil, nil)
+			handler := newValidatedRequestHandler(nil, nil, defaultMaxHeightJump, nil, nil)
 			res, err := handler(pv, tc.msg, chainID)
 			if err == nil {
 				t.Fatalf("expected error for %s, got nil (res=%+v)", tc.name, res)
@@ -535,7 +535,6 @@ func TestDaemonSurvivesMalformedWireRequestsAndKeepsSigning(t *testing.T) {
 		{Sum: &privvalproto.Message_SignVoteRequest{SignVoteRequest: &privvalproto.SignVoteRequest{ChainId: chainID, Vote: nil}}},
 		{Sum: &privvalproto.Message_SignVoteRequest{SignVoteRequest: &privvalproto.SignVoteRequest{ChainId: chainID, Vote: &cmtproto.Vote{Type: cmtproto.SignedMsgType(99), Height: 1, Round: 0}}}},
 		{Sum: &privvalproto.Message_SignProposalRequest{SignProposalRequest: &privvalproto.SignProposalRequest{ChainId: chainID, Proposal: nil}}},
-		{Sum: nil},
 	}
 	for i, msg := range malformed {
 		resp, err := listener.SendRequest(msg)
@@ -545,6 +544,12 @@ func TestDaemonSurvivesMalformedWireRequestsAndKeepsSigning(t *testing.T) {
 		if resp.Sum == nil {
 			t.Fatalf("malformed msg #%d returned empty response", i)
 		}
+	}
+	// Empty Sum request MUST drop the connection so subsequent responses are never shifted.
+	_, _ = listener.SendRequest(privvalproto.Message{Sum: nil})
+	retryClient := privval.NewRetrySignerClient(client, 50, 100*time.Millisecond)
+	if _, err := retryClient.GetPubKey(); err != nil {
+		t.Fatalf("GetPubKey after empty-Sum drop & reconnect failed: %v", err)
 	}
 
 	// Signer MUST still be alive and sign a valid vote right after malformed inputs.

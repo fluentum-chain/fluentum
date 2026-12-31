@@ -41,6 +41,8 @@ import (
 	_ "github.com/fluentum-chain/fluentum/crypto/wire"
 )
 
+const defaultMaxHeightJump int64 = 1_000_000
+
 type config struct {
 	Addr          string
 	ChainID       string
@@ -49,12 +51,13 @@ type config struct {
 	SecretConnKey string
 	PeerPubKey    string
 	MinHeight     int64
+	MaxHeightJump int64
 	DialTimeout   time.Duration
 	RetryWait     time.Duration
 }
 
-// connTracker holds the currently active connection so shutdown unblocks any
-// in-flight ReadMessage immediately rather than waiting for the read deadline.
+// connTracker holds the currently active connection so shutdown or protocol
+// desynchronization unblocks and closes it immediately.
 type connTracker struct {
 	mu   sync.Mutex
 	conn net.Conn
@@ -77,8 +80,8 @@ func (ct *connTracker) Close() {
 }
 
 // reconnectOnEOFConn wraps a net.Conn so that when the peer closes the socket
-// (io.EOF or closed connection), Read returns a timeout-typed error so
-// CometBFT's signerEndpoint drops the dead connection and redials cleanly.
+// or a read error occurs, Read returns a timeout-typed error so CometBFT's
+// signerEndpoint drops the dead connection and redials cleanly.
 type reconnectOnEOFConn struct {
 	net.Conn
 }
@@ -140,20 +143,91 @@ func (l *signerLocks) Close() {
 	}
 }
 
-// acquireSignerLocks acquires exclusive non-blocking flocks on BOTH:
-//  1. the open priv_validator_key.json inode (immutable, never renamed; excludes
-//     all symlinks and hardlinks to the same key), and
-//  2. filepath.EvalSymlinks(stateFile) + ".lock" (excludes concurrent state dirs).
-//
-// There is intentionally no flag to override either lock.
-func acquireSignerLocks(keyFile, stateFile string) (*signerLocks, error) {
-	keyFD, err := os.OpenFile(keyFile, os.O_RDONLY, 0)
+// openAndLockKeyFile opens keyFile with O_NOFOLLOW, acquires an exclusive
+// non-blocking flock on its inode, and re-verifies inode, nlink=1, regular
+// file, and 0600/0400 permissions after locking.
+func openAndLockKeyFile(keyFile string) (*os.File, error) {
+	fd, err := syscall.Open(keyFile, syscall.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return nil, fmt.Errorf("open key file for flock %q: %w", keyFile, err)
+		return nil, fmt.Errorf("open key file (O_NOFOLLOW) %q: %w", keyFile, err)
 	}
-	if err := syscall.Flock(int(keyFD.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	keyFD := os.NewFile(uintptr(fd), keyFile)
+	if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = keyFD.Close()
 		return nil, fmt.Errorf("another signer already holds key lock on %q: %w", keyFile, err)
+	}
+
+	var fdStat, pathStat syscall.Stat_t
+	if err := syscall.Fstat(fd, &fdStat); err != nil {
+		_ = syscall.Flock(fd, syscall.LOCK_UN)
+		_ = keyFD.Close()
+		return nil, fmt.Errorf("fstat key file %q: %w", keyFile, err)
+	}
+	if err := syscall.Lstat(keyFile, &pathStat); err != nil {
+		_ = syscall.Flock(fd, syscall.LOCK_UN)
+		_ = keyFD.Close()
+		return nil, fmt.Errorf("post-lock lstat key file %q: %w", keyFile, err)
+	}
+	if fdStat.Dev != pathStat.Dev || fdStat.Ino != pathStat.Ino {
+		_ = syscall.Flock(fd, syscall.LOCK_UN)
+		_ = keyFD.Close()
+		return nil, fmt.Errorf("key file %q inode changed during lock acquisition", keyFile)
+	}
+	if fdStat.Mode&syscall.S_IFMT != syscall.S_IFREG {
+		_ = syscall.Flock(fd, syscall.LOCK_UN)
+		_ = keyFD.Close()
+		return nil, fmt.Errorf("key file %q is not a regular file", keyFile)
+	}
+	if fdStat.Mode&0o077 != 0 {
+		_ = syscall.Flock(fd, syscall.LOCK_UN)
+		_ = keyFD.Close()
+		return nil, fmt.Errorf("key file %q has overly permissive mode %04o after lock", keyFile, fdStat.Mode&0o777)
+	}
+	if fdStat.Nlink > 1 {
+		_ = syscall.Flock(fd, syscall.LOCK_UN)
+		_ = keyFD.Close()
+		return nil, fmt.Errorf("key file %q has %d hardlinks (must be 1)", keyFile, fdStat.Nlink)
+	}
+	return keyFD, nil
+}
+
+// openAndLockStateLockFile opens lockPath with O_NOFOLLOW (rejecting symlinked
+// lock files), acquires an exclusive non-blocking flock, and verifies regular
+// file + nlink=1.
+func openAndLockStateLockFile(lockPath string) (*os.File, error) {
+	fd, err := syscall.Open(lockPath, syscall.O_CREAT|syscall.O_RDWR|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("open state lock file (O_NOFOLLOW) %q: %w", lockPath, err)
+	}
+	stateFD := os.NewFile(uintptr(fd), lockPath)
+	if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = stateFD.Close()
+		return nil, fmt.Errorf("another signer already holds lock %q: %w", lockPath, err)
+	}
+	var st syscall.Stat_t
+	if err := syscall.Fstat(fd, &st); err != nil {
+		_ = syscall.Flock(fd, syscall.LOCK_UN)
+		_ = stateFD.Close()
+		return nil, fmt.Errorf("fstat lock file %q: %w", lockPath, err)
+	}
+	if st.Mode&syscall.S_IFMT != syscall.S_IFREG || st.Nlink > 1 {
+		_ = syscall.Flock(fd, syscall.LOCK_UN)
+		_ = stateFD.Close()
+		return nil, fmt.Errorf("lock file %q must be a regular non-hardlinked file", lockPath)
+	}
+	_ = stateFD.Truncate(0)
+	_, _ = fmt.Fprintf(stateFD, "pid=%d\n", os.Getpid())
+	_ = stateFD.Sync()
+	return stateFD, nil
+}
+
+// acquireSignerLocks acquires exclusive non-blocking flocks on BOTH:
+//  1. the open priv_validator_key.json inode (O_NOFOLLOW + post-lock recheck), and
+//  2. filepath.EvalSymlinks(stateFile) + ".lock" (O_NOFOLLOW).
+func acquireSignerLocks(keyFile, stateFile string) (*signerLocks, error) {
+	keyFD, err := openAndLockKeyFile(keyFile)
+	if err != nil {
+		return nil, err
 	}
 
 	realState, err := filepath.EvalSymlinks(stateFile)
@@ -163,21 +237,12 @@ func acquireSignerLocks(keyFile, stateFile string) (*signerLocks, error) {
 		return nil, fmt.Errorf("resolve canonical state file path %q: %w", stateFile, err)
 	}
 	lockPath := realState + ".lock"
-	stateFD, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	stateFD, err := openAndLockStateLockFile(lockPath)
 	if err != nil {
 		_ = syscall.Flock(int(keyFD.Fd()), syscall.LOCK_UN)
 		_ = keyFD.Close()
-		return nil, fmt.Errorf("open state lock file %q: %w", lockPath, err)
+		return nil, err
 	}
-	if err := syscall.Flock(int(stateFD.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		_ = stateFD.Close()
-		_ = syscall.Flock(int(keyFD.Fd()), syscall.LOCK_UN)
-		_ = keyFD.Close()
-		return nil, fmt.Errorf("another signer already holds lock %q: %w", lockPath, err)
-	}
-	_ = stateFD.Truncate(0)
-	_, _ = fmt.Fprintf(stateFD, "pid=%d\n", os.Getpid())
-	_ = stateFD.Sync()
 	return &signerLocks{keyFD: keyFD, stateFD: stateFD, lockPath: lockPath}, nil
 }
 
@@ -336,6 +401,10 @@ func validateKeyAndStateFiles(keyFile, stateFile string) error {
 	if err := checkStrictFilePerms(stateFile, "state file"); err != nil {
 		return err
 	}
+	// Strictly validate JSON schema (rejecting missing fields like "{}").
+	if _, err := parseStateFile(stateFile); err != nil {
+		return fmt.Errorf("invalid state file %q: %w", stateFile, err)
+	}
 	return nil
 }
 
@@ -350,7 +419,6 @@ func loadPrivValLocked(keyFile, stateFile string, minHeight int64) (*privval.Fil
 	return pv, nil
 }
 
-// loadPrivVal validates files and loads FilePV (used in unit tests).
 func loadPrivVal(keyFile, stateFile string, minHeight int64) (*privval.FilePV, error) {
 	if err := validateKeyAndStateFiles(keyFile, stateFile); err != nil {
 		return nil, err
@@ -401,14 +469,35 @@ func matchingErrResp(req privvalproto.Message, desc string) privvalproto.Message
 	}
 }
 
+func checkHeightJump(privVal types.PrivValidator, reqHeight, maxJump int64) error {
+	if maxJump <= 0 {
+		return nil
+	}
+	fpv, ok := privVal.(*privval.FilePV)
+	if !ok || fpv == nil {
+		return nil
+	}
+	lastH := fpv.LastSignState.Height
+	if reqHeight > lastH && reqHeight-lastH > maxJump {
+		return fmt.Errorf("requested height %d exceeds current watermark %d by more than --max-height-jump %d", reqHeight, lastH, maxJump)
+	}
+	return nil
+}
+
 // newValidatedRequestHandler validates untrusted privval messages before calling
-// CometBFT's DefaultValidationRequestHandler. If FilePV or the underlying store
-// panics (e.g., disk full / read-only filesystem during Save), the handler
-// poisons the signer immediately, closes the connection, and triggers a fatal
-// non-zero daemon exit so an unpersisted in-memory watermark can NEVER be used
-// to issue a signature on retry.
+// CometBFT's DefaultValidationRequestHandler.
+//   - Tracks in-flight calls via inFlight WaitGroup so shutdown waits before unlocking.
+//   - Drops the connection via onDropConn on empty/unknown requests so the stream
+//     cannot become desynchronized.
+//   - Rejects implausible height jumps (> maxHeightJump) so an authenticated peer
+//     cannot wedge the signer with MaxInt64.
+//   - Any panic inside DefaultValidationRequestHandler / FilePV poisons the signer
+//     immediately, closes the connection, and triggers a fatal non-zero exit.
 func newValidatedRequestHandler(
 	poisoned *atomic.Bool,
+	inFlight *sync.WaitGroup,
+	maxHeightJump int64,
+	onDropConn func(),
 	onFatal func(error),
 ) privval.ValidationRequestHandlerFunc {
 	return func(
@@ -416,15 +505,21 @@ func newValidatedRequestHandler(
 		req privvalproto.Message,
 		chainID string,
 	) (res privvalproto.Message, err error) {
+		if inFlight != nil {
+			inFlight.Add(1)
+			defer inFlight.Done()
+		}
 		if poisoned != nil && poisoned.Load() {
 			desc := "signer poisoned after fatal persistence error; refusing to sign"
 			return matchingErrResp(req, desc), errors.New(desc)
 		}
 
-		// Validate untrusted input BEFORE entering FilePV.
 		switch r := req.Sum.(type) {
 		case *privvalproto.Message_PubKeyRequest:
 			if r == nil || r.PubKeyRequest == nil {
+				if onDropConn != nil {
+					onDropConn()
+				}
 				return pubKeyErrResp("nil PubKeyRequest"), errors.New("nil PubKeyRequest")
 			}
 
@@ -441,6 +536,9 @@ func newValidatedRequestHandler(
 				desc := fmt.Sprintf("negative vote height/round: height=%d round=%d", v.Height, v.Round)
 				return voteErrResp(desc), errors.New(desc)
 			}
+			if err := checkHeightJump(privVal, v.Height, maxHeightJump); err != nil {
+				return voteErrResp(err.Error()), err
+			}
 
 		case *privvalproto.Message_SignProposalRequest:
 			if r == nil || r.SignProposalRequest == nil || r.SignProposalRequest.Proposal == nil {
@@ -455,19 +553,29 @@ func newValidatedRequestHandler(
 				desc := fmt.Sprintf("negative proposal height/round: height=%d round=%d", p.Height, p.Round)
 				return proposalErrResp(desc), errors.New(desc)
 			}
+			if err := checkHeightJump(privVal, p.Height, maxHeightJump); err != nil {
+				return proposalErrResp(err.Error()), err
+			}
 
 		case *privvalproto.Message_PingRequest:
 			if r == nil || r.PingRequest == nil {
+				if onDropConn != nil {
+					onDropConn()
+				}
 				return pubKeyErrResp("nil PingRequest"), errors.New("nil PingRequest")
 			}
 
 		default:
+			if onDropConn != nil {
+				onDropConn()
+			}
 			desc := fmt.Sprintf("unknown or unsupported privval message type: %T", req.Sum)
 			return pubKeyErrResp(desc), errors.New(desc)
 		}
 
 		// Any panic inside DefaultValidationRequestHandler / FilePV (such as Save
-		// failing on ENOSPC/EROFS) MUST poison the signer and terminate non-zero.
+		// failing on ENOSPC/EROFS or parent-dir fsync failure) MUST poison the
+		// signer and terminate non-zero.
 		defer func() {
 			if r := recover(); r != nil {
 				if poisoned != nil {
@@ -499,19 +607,24 @@ func run(ctx context.Context, cfg config, logger log.Logger) error {
 	if strings.TrimSpace(cfg.StateFile) == "" {
 		return errors.New("--state-file is required")
 	}
+	if cfg.MaxHeightJump == 0 {
+		cfg.MaxHeightJump = defaultMaxHeightJump
+	}
 
-	// Validate permissions, symlink, and hardlink invariants BEFORE acquiring locks.
 	if err := validateKeyAndStateFiles(cfg.KeyFile, cfg.StateFile); err != nil {
 		return err
 	}
 
-	// Acquire exclusive locks on BOTH key inode and canonical state lock BEFORE
-	// loading FilePV so priv_validator_state.json is always read under the lock.
 	locks, err := acquireSignerLocks(cfg.KeyFile, cfg.StateFile)
 	if err != nil {
 		return err
 	}
-	defer locks.Close()
+	var inFlight sync.WaitGroup
+	defer func() {
+		// Wait for any in-flight handler to finish before releasing flocks.
+		inFlight.Wait()
+		locks.Close()
+	}()
 
 	pv, err := loadPrivValLocked(cfg.KeyFile, cfg.StateFile, cfg.MinHeight)
 	if err != nil {
@@ -533,11 +646,20 @@ func run(ctx context.Context, cfg config, logger log.Logger) error {
 	defer cancelRun(nil)
 
 	var poisoned atomic.Bool
-	handler := newValidatedRequestHandler(&poisoned, func(fatalErr error) {
-		logger.Error("FATAL signer error; poisoning signer and shutting down", "err", fatalErr)
-		tracker.Close()
-		cancelRun(fatalErr)
-	})
+	handler := newValidatedRequestHandler(
+		&poisoned,
+		&inFlight,
+		cfg.MaxHeightJump,
+		func() {
+			logger.Error("dropping connection after empty or unsupported privval message")
+			tracker.Close()
+		},
+		func(fatalErr error) {
+			logger.Error("FATAL signer error; poisoning signer and shutting down", "err", fatalErr)
+			tracker.Close()
+			cancelRun(fatalErr)
+		},
+	)
 
 	logger.Info("starting fluentum-remote-signer",
 		"addr", cfg.Addr,
@@ -549,6 +671,7 @@ func run(ctx context.Context, cfg config, logger log.Logger) error {
 		"last_round", pv.LastSignState.Round,
 		"last_step", pv.LastSignState.Step,
 		"min_height", cfg.MinHeight,
+		"max_height_jump", cfg.MaxHeightJump,
 		"max_signature_size", types.MaxSignatureSize,
 	)
 
@@ -622,7 +745,16 @@ func printNoisePeerID(keyPath string) error {
 }
 
 func main() {
+	if len(os.Args) >= 2 && os.Args[1] == "state" {
+		if err := runStateSubcommand(os.Args[2:]); err != nil {
+			fmt.Fprintf(os.Stderr, "fluentum-remote-signer state: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	var cfg config
+	var minHeightStr, maxJumpStr string
 	var printPeerID bool
 	flag.StringVar(&cfg.Addr, "addr", "", "validator priv_validator_laddr to dial (noise://<peer-id>@host:port, tcp://host:port, or unix:///path/to/sock)")
 	flag.StringVar(&cfg.ChainID, "chain-id", "", "expected chain ID (required)")
@@ -630,7 +762,8 @@ func main() {
 	flag.StringVar(&cfg.StateFile, "state-file", "", "path to priv_validator_state.json (must exist, regular file, nlink=1, mode 0600 or 0400)")
 	flag.StringVar(&cfg.SecretConnKey, "secret-conn-key", "", "path to SecretConnection/Noise identity key file (required for tcp:// and noise://)")
 	flag.StringVar(&cfg.PeerPubKey, "peer-pubkey", "", "pinned validator SecretConnection Ed25519 pubkey as 64-char hex or base64 (required for tcp://)")
-	flag.Int64Var(&cfg.MinHeight, "min-height", 0, "optional minimum allowed state height floor; refuses startup if state height is lower")
+	flag.StringVar(&minHeightStr, "min-height", "", "optional minimum allowed state height floor (strict canonical base-10 integer)")
+	flag.StringVar(&maxJumpStr, "max-height-jump", "1000000", "maximum allowed single height jump above current watermark (strict canonical base-10 integer)")
 	flag.DurationVar(&cfg.DialTimeout, "dial-timeout", 5*time.Second, "read/write timeout for privval socket")
 	flag.DurationVar(&cfg.RetryWait, "retry-wait", 500*time.Millisecond, "wait interval between dial retries")
 	flag.BoolVar(&printPeerID, "print-noise-peer-id", false, "load/create --secret-conn-key and print its libp2p Noise peer ID, then exit")
@@ -642,6 +775,23 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+
+	if minHeightStr != "" {
+		v, err := parseCanonicalInt64(minHeightStr)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "fluentum-remote-signer: invalid --min-height: %v\n", err)
+			os.Exit(1)
+		}
+		cfg.MinHeight = v
+	}
+	if maxJumpStr != "" {
+		v, err := parseCanonicalInt64(maxJumpStr)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "fluentum-remote-signer: invalid --max-height-jump: %v\n", err)
+			os.Exit(1)
+		}
+		cfg.MaxHeightJump = v
 	}
 
 	logger := log.NewTMLogger(log.NewSyncWriter(os.Stdout))
