@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -116,30 +117,68 @@ func checkStrictFilePerms(path, label string) error {
 	if info.Mode().Perm()&0o077 != 0 {
 		return fmt.Errorf("%s %q has overly permissive mode %04o (require 0600 or 0400)", label, path, info.Mode().Perm())
 	}
+	if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Nlink > 1 {
+		return fmt.Errorf("%s %q has %d hardlinks (must be 1)", label, path, st.Nlink)
+	}
 	return nil
 }
 
-// acquireCanonicalStateLock resolves symlinks on the state file path and
-// unconditionally acquires an exclusive non-blocking flock on <realStatePath>.lock.
-// There is intentionally no flag to override this lock path.
-func acquireCanonicalStateLock(stateFile string) (*os.File, string, error) {
+type signerLocks struct {
+	keyFD    *os.File
+	stateFD  *os.File
+	lockPath string
+}
+
+func (l *signerLocks) Close() {
+	if l.stateFD != nil {
+		_ = syscall.Flock(int(l.stateFD.Fd()), syscall.LOCK_UN)
+		_ = l.stateFD.Close()
+	}
+	if l.keyFD != nil {
+		_ = syscall.Flock(int(l.keyFD.Fd()), syscall.LOCK_UN)
+		_ = l.keyFD.Close()
+	}
+}
+
+// acquireSignerLocks acquires exclusive non-blocking flocks on BOTH:
+//  1. the open priv_validator_key.json inode (immutable, never renamed; excludes
+//     all symlinks and hardlinks to the same key), and
+//  2. filepath.EvalSymlinks(stateFile) + ".lock" (excludes concurrent state dirs).
+//
+// There is intentionally no flag to override either lock.
+func acquireSignerLocks(keyFile, stateFile string) (*signerLocks, error) {
+	keyFD, err := os.OpenFile(keyFile, os.O_RDONLY, 0)
+	if err != nil {
+		return nil, fmt.Errorf("open key file for flock %q: %w", keyFile, err)
+	}
+	if err := syscall.Flock(int(keyFD.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = keyFD.Close()
+		return nil, fmt.Errorf("another signer already holds key lock on %q: %w", keyFile, err)
+	}
+
 	realState, err := filepath.EvalSymlinks(stateFile)
 	if err != nil {
-		return nil, "", fmt.Errorf("resolve canonical state file path %q: %w", stateFile, err)
+		_ = syscall.Flock(int(keyFD.Fd()), syscall.LOCK_UN)
+		_ = keyFD.Close()
+		return nil, fmt.Errorf("resolve canonical state file path %q: %w", stateFile, err)
 	}
 	lockPath := realState + ".lock"
-	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	stateFD, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
-		return nil, "", fmt.Errorf("open lock file %q: %w", lockPath, err)
+		_ = syscall.Flock(int(keyFD.Fd()), syscall.LOCK_UN)
+		_ = keyFD.Close()
+		return nil, fmt.Errorf("open state lock file %q: %w", lockPath, err)
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		_ = f.Close()
-		return nil, "", fmt.Errorf("another signer already holds lock %q: %w", lockPath, err)
+	if err := syscall.Flock(int(stateFD.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = stateFD.Close()
+		_ = syscall.Flock(int(keyFD.Fd()), syscall.LOCK_UN)
+		_ = keyFD.Close()
+		return nil, fmt.Errorf("another signer already holds lock %q: %w", lockPath, err)
 	}
-	_ = f.Truncate(0)
-	_, _ = fmt.Fprintf(f, "pid=%d\n", os.Getpid())
-	_ = f.Sync()
-	return f, lockPath, nil
+	_ = stateFD.Truncate(0)
+	_, _ = fmt.Fprintf(stateFD, "pid=%d\n", os.Getpid())
+	_ = stateFD.Sync()
+	return &signerLocks{keyFD: keyFD, stateFD: stateFD, lockPath: lockPath}, nil
 }
 
 func parseEd25519PubKeyPin(raw string) ([]byte, error) {
@@ -285,18 +324,22 @@ func buildDialer(cfg config, tracker *connTracker) (privval.SocketDialer, error)
 	}
 }
 
-func loadPrivVal(keyFile, stateFile string, minHeight int64) (*privval.FilePV, error) {
+func validateKeyAndStateFiles(keyFile, stateFile string) error {
 	if err := checkStrictFilePerms(keyFile, "key file"); err != nil {
-		return nil, err
+		return err
 	}
 	if _, err := os.Lstat(stateFile); errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("state file %q does not exist (refusing to auto-initialize a zero high-watermark; initialize explicitly before starting)", stateFile)
+		return fmt.Errorf("state file %q does not exist (refusing to auto-initialize a zero high-watermark; initialize explicitly before starting)", stateFile)
 	} else if err != nil {
-		return nil, fmt.Errorf("lstat state file %q: %w", stateFile, err)
+		return fmt.Errorf("lstat state file %q: %w", stateFile, err)
 	}
 	if err := checkStrictFilePerms(stateFile, "state file"); err != nil {
-		return nil, err
+		return err
 	}
+	return nil
+}
+
+func loadPrivValLocked(keyFile, stateFile string, minHeight int64) (*privval.FilePV, error) {
 	pv := privval.LoadFilePV(keyFile, stateFile)
 	if pv == nil {
 		return nil, fmt.Errorf("failed to load FilePV from %q / %q", keyFile, stateFile)
@@ -305,6 +348,14 @@ func loadPrivVal(keyFile, stateFile string, minHeight int64) (*privval.FilePV, e
 		return nil, fmt.Errorf("state file %q height %d is below required --min-height %d (refusing to start with rolled-back watermark)", stateFile, pv.LastSignState.Height, minHeight)
 	}
 	return pv, nil
+}
+
+// loadPrivVal validates files and loads FilePV (used in unit tests).
+func loadPrivVal(keyFile, stateFile string, minHeight int64) (*privval.FilePV, error) {
+	if err := validateKeyAndStateFiles(keyFile, stateFile); err != nil {
+		return nil, err
+	}
+	return loadPrivValLocked(keyFile, stateFile, minHeight)
 }
 
 func voteErrResp(desc string) privvalproto.Message {
@@ -339,67 +390,99 @@ func pubKeyErrResp(desc string) privvalproto.Message {
 	}
 }
 
-// validatedRequestHandler validates untrusted privval requests before invoking
-// CometBFT's DefaultValidationRequestHandler, preventing nil-pointer or invalid
-// enum panics from crashing the remote signer daemon.
-func validatedRequestHandler(
-	privVal types.PrivValidator,
-	req privvalproto.Message,
-	chainID string,
-) (res privvalproto.Message, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("recovered panic in request handler: %v", r)
-			res = pubKeyErrResp("internal signer error")
-		}
-	}()
-
-	switch r := req.Sum.(type) {
-	case *privvalproto.Message_PubKeyRequest:
-		if r == nil || r.PubKeyRequest == nil {
-			return pubKeyErrResp("nil PubKeyRequest"), errors.New("nil PubKeyRequest")
-		}
-		return privval.DefaultValidationRequestHandler(privVal, req, chainID)
-
+func matchingErrResp(req privvalproto.Message, desc string) privvalproto.Message {
+	switch req.Sum.(type) {
 	case *privvalproto.Message_SignVoteRequest:
-		if r == nil || r.SignVoteRequest == nil || r.SignVoteRequest.Vote == nil {
-			return voteErrResp("nil vote in SignVoteRequest"), errors.New("nil vote in SignVoteRequest")
-		}
-		v := r.SignVoteRequest.Vote
-		if v.Type != cmtproto.PrevoteType && v.Type != cmtproto.PrecommitType {
-			desc := fmt.Sprintf("invalid vote type: %d", v.Type)
-			return voteErrResp(desc), errors.New(desc)
-		}
-		if v.Height < 0 || v.Round < 0 {
-			desc := fmt.Sprintf("negative vote height/round: height=%d round=%d", v.Height, v.Round)
-			return voteErrResp(desc), errors.New(desc)
-		}
-		return privval.DefaultValidationRequestHandler(privVal, req, chainID)
-
+		return voteErrResp(desc)
 	case *privvalproto.Message_SignProposalRequest:
-		if r == nil || r.SignProposalRequest == nil || r.SignProposalRequest.Proposal == nil {
-			return proposalErrResp("nil proposal in SignProposalRequest"), errors.New("nil proposal in SignProposalRequest")
-		}
-		p := r.SignProposalRequest.Proposal
-		if p.Type != cmtproto.ProposalType {
-			desc := fmt.Sprintf("invalid proposal type: %d", p.Type)
-			return proposalErrResp(desc), errors.New(desc)
-		}
-		if p.Height < 0 || p.Round < 0 {
-			desc := fmt.Sprintf("negative proposal height/round: height=%d round=%d", p.Height, p.Round)
-			return proposalErrResp(desc), errors.New(desc)
-		}
-		return privval.DefaultValidationRequestHandler(privVal, req, chainID)
-
-	case *privvalproto.Message_PingRequest:
-		if r == nil || r.PingRequest == nil {
-			return pubKeyErrResp("nil PingRequest"), errors.New("nil PingRequest")
-		}
-		return privval.DefaultValidationRequestHandler(privVal, req, chainID)
-
+		return proposalErrResp(desc)
 	default:
-		desc := fmt.Sprintf("unknown or unsupported privval message type: %T", req.Sum)
-		return pubKeyErrResp(desc), errors.New(desc)
+		return pubKeyErrResp(desc)
+	}
+}
+
+// newValidatedRequestHandler validates untrusted privval messages before calling
+// CometBFT's DefaultValidationRequestHandler. If FilePV or the underlying store
+// panics (e.g., disk full / read-only filesystem during Save), the handler
+// poisons the signer immediately, closes the connection, and triggers a fatal
+// non-zero daemon exit so an unpersisted in-memory watermark can NEVER be used
+// to issue a signature on retry.
+func newValidatedRequestHandler(
+	poisoned *atomic.Bool,
+	onFatal func(error),
+) privval.ValidationRequestHandlerFunc {
+	return func(
+		privVal types.PrivValidator,
+		req privvalproto.Message,
+		chainID string,
+	) (res privvalproto.Message, err error) {
+		if poisoned != nil && poisoned.Load() {
+			desc := "signer poisoned after fatal persistence error; refusing to sign"
+			return matchingErrResp(req, desc), errors.New(desc)
+		}
+
+		// Validate untrusted input BEFORE entering FilePV.
+		switch r := req.Sum.(type) {
+		case *privvalproto.Message_PubKeyRequest:
+			if r == nil || r.PubKeyRequest == nil {
+				return pubKeyErrResp("nil PubKeyRequest"), errors.New("nil PubKeyRequest")
+			}
+
+		case *privvalproto.Message_SignVoteRequest:
+			if r == nil || r.SignVoteRequest == nil || r.SignVoteRequest.Vote == nil {
+				return voteErrResp("nil vote in SignVoteRequest"), errors.New("nil vote in SignVoteRequest")
+			}
+			v := r.SignVoteRequest.Vote
+			if v.Type != cmtproto.PrevoteType && v.Type != cmtproto.PrecommitType {
+				desc := fmt.Sprintf("invalid vote type: %d", v.Type)
+				return voteErrResp(desc), errors.New(desc)
+			}
+			if v.Height < 0 || v.Round < 0 {
+				desc := fmt.Sprintf("negative vote height/round: height=%d round=%d", v.Height, v.Round)
+				return voteErrResp(desc), errors.New(desc)
+			}
+
+		case *privvalproto.Message_SignProposalRequest:
+			if r == nil || r.SignProposalRequest == nil || r.SignProposalRequest.Proposal == nil {
+				return proposalErrResp("nil proposal in SignProposalRequest"), errors.New("nil proposal in SignProposalRequest")
+			}
+			p := r.SignProposalRequest.Proposal
+			if p.Type != cmtproto.ProposalType {
+				desc := fmt.Sprintf("invalid proposal type: %d", p.Type)
+				return proposalErrResp(desc), errors.New(desc)
+			}
+			if p.Height < 0 || p.Round < 0 {
+				desc := fmt.Sprintf("negative proposal height/round: height=%d round=%d", p.Height, p.Round)
+				return proposalErrResp(desc), errors.New(desc)
+			}
+
+		case *privvalproto.Message_PingRequest:
+			if r == nil || r.PingRequest == nil {
+				return pubKeyErrResp("nil PingRequest"), errors.New("nil PingRequest")
+			}
+
+		default:
+			desc := fmt.Sprintf("unknown or unsupported privval message type: %T", req.Sum)
+			return pubKeyErrResp(desc), errors.New(desc)
+		}
+
+		// Any panic inside DefaultValidationRequestHandler / FilePV (such as Save
+		// failing on ENOSPC/EROFS) MUST poison the signer and terminate non-zero.
+		defer func() {
+			if r := recover(); r != nil {
+				if poisoned != nil {
+					poisoned.Store(true)
+				}
+				fatalErr := fmt.Errorf("fatal signer panic (state persistence failure): %v", r)
+				err = fatalErr
+				res = matchingErrResp(req, "fatal signer persistence failure")
+				if onFatal != nil {
+					onFatal(fatalErr)
+				}
+			}
+		}()
+
+		return privval.DefaultValidationRequestHandler(privVal, req, chainID)
 	}
 }
 
@@ -417,19 +500,23 @@ func run(ctx context.Context, cfg config, logger log.Logger) error {
 		return errors.New("--state-file is required")
 	}
 
-	pv, err := loadPrivVal(cfg.KeyFile, cfg.StateFile, cfg.MinHeight)
-	if err != nil {
+	// Validate permissions, symlink, and hardlink invariants BEFORE acquiring locks.
+	if err := validateKeyAndStateFiles(cfg.KeyFile, cfg.StateFile); err != nil {
 		return err
 	}
 
-	lockFile, lockPath, err := acquireCanonicalStateLock(cfg.StateFile)
+	// Acquire exclusive locks on BOTH key inode and canonical state lock BEFORE
+	// loading FilePV so priv_validator_state.json is always read under the lock.
+	locks, err := acquireSignerLocks(cfg.KeyFile, cfg.StateFile)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		_ = syscall.Flock(int(lockFile.Fd()), syscall.LOCK_UN)
-		_ = lockFile.Close()
-	}()
+	defer locks.Close()
+
+	pv, err := loadPrivValLocked(cfg.KeyFile, cfg.StateFile, cfg.MinHeight)
+	if err != nil {
+		return err
+	}
 
 	pubKey, err := pv.GetPubKey()
 	if err != nil {
@@ -442,12 +529,22 @@ func run(ctx context.Context, cfg config, logger log.Logger) error {
 		return err
 	}
 
+	runCtx, cancelRun := context.WithCancelCause(ctx)
+	defer cancelRun(nil)
+
+	var poisoned atomic.Bool
+	handler := newValidatedRequestHandler(&poisoned, func(fatalErr error) {
+		logger.Error("FATAL signer error; poisoning signer and shutting down", "err", fatalErr)
+		tracker.Close()
+		cancelRun(fatalErr)
+	})
+
 	logger.Info("starting fluentum-remote-signer",
 		"addr", cfg.Addr,
 		"chain_id", cfg.ChainID,
 		"validator_address", pubKey.Address().String(),
 		"key_type", pubKey.Type(),
-		"lock_path", lockPath,
+		"lock_path", locks.lockPath,
 		"last_height", pv.LastSignState.Height,
 		"last_round", pv.LastSignState.Round,
 		"last_step", pv.LastSignState.Step,
@@ -456,7 +553,10 @@ func run(ctx context.Context, cfg config, logger log.Logger) error {
 	)
 
 	for {
-		if ctx.Err() != nil {
+		if runCtx.Err() != nil {
+			if cause := context.Cause(runCtx); cause != nil && !errors.Is(cause, context.Canceled) {
+				return cause
+			}
 			return nil
 		}
 
@@ -468,11 +568,14 @@ func run(ctx context.Context, cfg config, logger log.Logger) error {
 			privval.SignerDialerEndpointConnRetries(1<<30),
 		)
 		server := privval.NewSignerServer(ep, cfg.ChainID, pv)
-		server.SetRequestHandler(validatedRequestHandler)
+		server.SetRequestHandler(handler)
 		if err := server.Start(); err != nil {
 			logger.Error("signer server start failed; retrying", "err", err)
 			select {
-			case <-ctx.Done():
+			case <-runCtx.Done():
+				if cause := context.Cause(runCtx); cause != nil && !errors.Is(cause, context.Canceled) {
+					return cause
+				}
 				return nil
 			case <-time.After(cfg.RetryWait):
 				continue
@@ -480,13 +583,22 @@ func run(ctx context.Context, cfg config, logger log.Logger) error {
 		}
 
 		select {
-		case <-ctx.Done():
+		case <-runCtx.Done():
 			logger.Info("shutting down fluentum-remote-signer")
 			tracker.Close()
 			_ = server.Stop()
+			if cause := context.Cause(runCtx); cause != nil && !errors.Is(cause, context.Canceled) {
+				return cause
+			}
 			return nil
 		case <-server.Quit():
 			tracker.Close()
+			if poisoned.Load() {
+				if cause := context.Cause(runCtx); cause != nil {
+					return cause
+				}
+				return errors.New("signer poisoned after fatal persistence failure")
+			}
 			logger.Info("signer server stopped; restarting")
 		}
 	}
@@ -514,8 +626,8 @@ func main() {
 	var printPeerID bool
 	flag.StringVar(&cfg.Addr, "addr", "", "validator priv_validator_laddr to dial (noise://<peer-id>@host:port, tcp://host:port, or unix:///path/to/sock)")
 	flag.StringVar(&cfg.ChainID, "chain-id", "", "expected chain ID (required)")
-	flag.StringVar(&cfg.KeyFile, "key-file", "", "path to priv_validator_key.json (must be regular file, mode 0600 or 0400)")
-	flag.StringVar(&cfg.StateFile, "state-file", "", "path to priv_validator_state.json (must exist, regular file, mode 0600 or 0400)")
+	flag.StringVar(&cfg.KeyFile, "key-file", "", "path to priv_validator_key.json (must be regular file, nlink=1, mode 0600 or 0400)")
+	flag.StringVar(&cfg.StateFile, "state-file", "", "path to priv_validator_state.json (must exist, regular file, nlink=1, mode 0600 or 0400)")
 	flag.StringVar(&cfg.SecretConnKey, "secret-conn-key", "", "path to SecretConnection/Noise identity key file (required for tcp:// and noise://)")
 	flag.StringVar(&cfg.PeerPubKey, "peer-pubkey", "", "pinned validator SecretConnection Ed25519 pubkey as 64-char hex or base64 (required for tcp://)")
 	flag.Int64Var(&cfg.MinHeight, "min-height", 0, "optional minimum allowed state height floor; refuses startup if state height is lower")

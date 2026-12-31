@@ -128,7 +128,7 @@ func TestRemoteSignerPinnedTCPHybridAndDoubleSignAcrossRestart(t *testing.T) {
 	}
 
 	// B4: second concurrent signer on same key and state (even via symlinked parent dir) MUST fail flock.
-	if err := run(ctx, cfg, logger); err == nil || !strings.Contains(err.Error(), "already holds lock") {
+	if err := run(ctx, cfg, logger); err == nil || !strings.Contains(err.Error(), "already holds") {
 		t.Fatalf("expected second concurrent signer to fail flock, got: %v", err)
 	}
 	aliasParent := filepath.Join(t.TempDir(), "alias")
@@ -137,7 +137,7 @@ func TestRemoteSignerPinnedTCPHybridAndDoubleSignAcrossRestart(t *testing.T) {
 	}
 	aliasCfg := cfg
 	aliasCfg.StateFile = filepath.Join(aliasParent, "priv_validator_state.json")
-	if err := run(ctx, aliasCfg, logger); err == nil || !strings.Contains(err.Error(), "already holds lock") {
+	if err := run(ctx, aliasCfg, logger); err == nil || !strings.Contains(err.Error(), "already holds") {
 		t.Fatalf("expected second signer via symlinked parent dir to fail canonical flock, got: %v", err)
 	}
 
@@ -360,7 +360,8 @@ func TestValidatedRequestHandlerNoPanicOnMalformedInput(t *testing.T) {
 					t.Fatalf("handler panicked on %s: %v", tc.name, r)
 				}
 			}()
-			res, err := validatedRequestHandler(pv, tc.msg, chainID)
+			handler := newValidatedRequestHandler(nil, nil)
+			res, err := handler(pv, tc.msg, chainID)
 			if err == nil {
 				t.Fatalf("expected error for %s, got nil (res=%+v)", tc.name, res)
 			}
@@ -570,5 +571,174 @@ func TestDaemonSurvivesMalformedWireRequestsAndKeepsSigning(t *testing.T) {
 	cancel()
 	if err := <-errCh; err != nil {
 		t.Fatalf("signer exit error: %v", err)
+	}
+}
+
+// R2-B1 Regression: read-only state dir causes FilePV.Save() to panic; signer
+// MUST NOT return a signature for H=20 on initial attempt or retry, MUST poison
+// itself and exit non-zero, so no conflicting H=20 signature is ever issued.
+func TestPersistenceFailurePoisonsSignerAndExitsNoDoubleSign(t *testing.T) {
+	baseDir := t.TempDir()
+	stateDir := filepath.Join(baseDir, "state")
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(stateDir, 0o700) }()
+
+	keyPath := filepath.Join(baseDir, "priv_validator_key.json")
+	statePath := filepath.Join(stateDir, "priv_validator_state.json")
+	scKeyPath := filepath.Join(baseDir, "secret_conn_key.json")
+
+	priv, err := cometkey.Generate(bytes.Repeat([]byte{6}, hybrid.SeedSize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pv := privval.NewFilePV(priv, keyPath, statePath)
+	pv.Save()
+	_ = os.Chmod(keyPath, 0o600)
+	_ = os.Chmod(statePath, 0o600)
+
+	chainID := "fluentum-persist-probe"
+	logger := log.NewNopLogger()
+	listenerKey := ed25519.GenPrivKey()
+	listener, addr := newPinnedTCPListener(t, listenerKey, logger)
+	defer func() { _ = listener.Stop() }()
+
+	cfg := config{
+		Addr:          addr,
+		ChainID:       chainID,
+		KeyFile:       keyPath,
+		StateFile:     statePath,
+		SecretConnKey: scKeyPath,
+		PeerPubKey:    hex.EncodeToString(listenerKey.PubKey().Bytes()),
+		DialTimeout:   2 * time.Second,
+		RetryWait:     100 * time.Millisecond,
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	errCh := make(chan error, 1)
+	go func() { errCh <- run(ctx, cfg, logger) }()
+
+	client, err := privval.NewSignerClient(listener, chainID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.WaitForConnection(5 * time.Second); err != nil {
+		t.Fatalf("WaitForConnection: %v", err)
+	}
+	pub, err := client.GetPubKey()
+	if err != nil {
+		t.Fatalf("GetPubKey: %v", err)
+	}
+
+	// Step 1: sign H=10 cleanly while stateDir is writable.
+	vote10 := &cmtproto.Vote{
+		Type:             cmtproto.PrevoteType,
+		Height:           10,
+		Round:            0,
+		BlockID:          cmtproto.BlockID{Hash: bytes.Repeat([]byte{0x10}, 32), PartSetHeader: cmtproto.PartSetHeader{Total: 1, Hash: bytes.Repeat([]byte{0x11}, 32)}},
+		Timestamp:        time.Unix(1700000010, 0).UTC(),
+		ValidatorAddress: pub.Address(),
+		ValidatorIndex:   0,
+	}
+	if err := client.SignVote(chainID, vote10); err != nil {
+		t.Fatalf("H=10 sign failed: %v", err)
+	}
+
+	// Step 2: make stateDir read-only and request H=20 Block A.
+	if err := os.Chmod(stateDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	vote20A := &cmtproto.Vote{
+		Type:             cmtproto.PrevoteType,
+		Height:           20,
+		Round:            0,
+		BlockID:          cmtproto.BlockID{Hash: bytes.Repeat([]byte{0x2a}, 32), PartSetHeader: cmtproto.PartSetHeader{Total: 1, Hash: bytes.Repeat([]byte{0x2b}, 32)}},
+		Timestamp:        time.Unix(1700000020, 0).UTC(),
+		ValidatorAddress: pub.Address(),
+		ValidatorIndex:   0,
+	}
+	if err := client.SignVote(chainID, vote20A); err == nil || len(vote20A.Signature) > 0 {
+		t.Fatalf("expected H=20 sign to fail with no signature on read-only dir, got err=%v sigLen=%d", err, len(vote20A.Signature))
+	}
+
+	// Signer MUST exit non-zero immediately (poisoned).
+	select {
+	case runErr := <-errCh:
+		if runErr == nil || !strings.Contains(runErr.Error(), "fatal signer panic") {
+			t.Fatalf("expected non-zero fatal signer panic exit, got: %v", runErr)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("signer did not exit after Save() panic")
+	}
+
+	// Retry of H=20 Block A MUST fail and return no signature.
+	vote20ARetry := *vote20A
+	vote20ARetry.Signature = nil
+	if err := client.SignVote(chainID, &vote20ARetry); err == nil || len(vote20ARetry.Signature) > 0 {
+		t.Fatalf("retry after failed Save returned a signature! err=%v sigLen=%d", err, len(vote20ARetry.Signature))
+	}
+
+	// Step 3: restore directory perms, restart cleanly, verify disk remained at H=10
+	// and ZERO conflicting signatures were ever emitted for H=20.
+	if err := os.Chmod(stateDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	reloaded := privval.LoadFilePV(keyPath, statePath)
+	if reloaded.LastSignState.Height != 10 {
+		t.Fatalf("expected disk state height=10, got %d", reloaded.LastSignState.Height)
+	}
+}
+
+// R2-B3 Regression: hardlinked state or key path MUST be rejected (Nlink > 1 and key-inode flock).
+func TestHardlinkBlockedByNlinkAndKeyInodeFlock(t *testing.T) {
+	dir := t.TempDir()
+	keyPath := filepath.Join(dir, "priv_validator_key.json")
+	statePath := filepath.Join(dir, "priv_validator_state.json")
+	hardlinkState := filepath.Join(dir, "hardlink_state.json")
+	scKeyPath := filepath.Join(dir, "secret_conn_key.json")
+
+	priv, err := cometkey.Generate(bytes.Repeat([]byte{4}, hybrid.SeedSize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pv := privval.NewFilePV(priv, keyPath, statePath)
+	pv.Save()
+	_ = os.Chmod(keyPath, 0o600)
+	_ = os.Chmod(statePath, 0o600)
+
+	if err := os.Link(statePath, hardlinkState); err != nil {
+		t.Fatal(err)
+	}
+	logger := log.NewNopLogger()
+	listenerKey := ed25519.GenPrivKey()
+	err = run(context.Background(), config{
+		Addr:          "tcp://127.0.0.1:1",
+		ChainID:       "fluentum-hardlink-test",
+		KeyFile:       keyPath,
+		StateFile:     hardlinkState,
+		SecretConnKey: scKeyPath,
+		PeerPubKey:    hex.EncodeToString(listenerKey.PubKey().Bytes()),
+	}, logger)
+	if err == nil || !strings.Contains(err.Error(), "hardlinks") {
+		t.Fatalf("expected hardlinked state file to be rejected, got: %v", err)
+	}
+
+	// Also verify key-inode flock directly blocks a second signer using a different state file on the same key.
+	_ = os.Remove(hardlinkState)
+	otherState := filepath.Join(dir, "other_state.json")
+	pv2 := privval.NewFilePV(priv, keyPath, otherState)
+	pv2.Save()
+	_ = os.Chmod(otherState, 0o600)
+	_ = os.Chmod(keyPath, 0o600)
+
+	locks, err := acquireSignerLocks(keyPath, statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer locks.Close()
+	if _, err := acquireSignerLocks(keyPath, otherState); err == nil || !strings.Contains(err.Error(), "already holds key lock") {
+		t.Fatalf("expected second signer on same key inode with different state path to fail key lock, got: %v", err)
 	}
 }
