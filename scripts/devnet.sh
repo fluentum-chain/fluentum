@@ -81,6 +81,64 @@ wait_height() {
   return 1
 }
 
+assert_secp_account() {
+  local home="$1"
+  local node="$2"
+  local addr="$3"
+  local out
+  if ! out="$("$BIN" query auth account "$addr" --home "$home" --node "$node" --output json 2>/dev/null)"; then
+    log "account query failed for ${addr}"
+    return 1
+  fi
+  printf '%s' "$out" | python3 -c '
+import json, sys
+want = "/cosmos.crypto.secp256k1.PubKey"
+def find(obj):
+    if isinstance(obj, dict):
+        for key in ("@type", "type"):
+            val = obj.get(key)
+            if val == want:
+                return val
+        for val in obj.values():
+            found = find(val)
+            if found:
+                return found
+    elif isinstance(obj, list):
+        for val in obj:
+            found = find(val)
+            if found:
+                return found
+    return ""
+found = find(json.load(sys.stdin))
+if found != want:
+    raise SystemExit("account key is %s" % (found or "missing"))
+'
+}
+
+assert_hybrid_commit() {
+  local node="$1"
+  local http="${node/tcp:\/\//http://}"
+  python3 -c '
+import base64, json, sys, urllib.request
+url = sys.argv[1] + "/block"
+with urllib.request.urlopen(url, timeout=5) as resp:
+    block = json.load(resp)
+sigs = block["result"]["block"]["last_commit"]["signatures"]
+sizes = []
+for sig in sigs:
+    raw = sig.get("signature")
+    if not raw:
+        continue
+    decoded = base64.b64decode(raw)
+    if len(decoded) < 4 or decoded[0] != 1 or decoded[1] != 1:
+        raise SystemExit("commit signature is not hybrid: %s" % decoded[:4].hex())
+    sizes.append(len(decoded))
+if not sizes:
+    raise SystemExit("commit has no signatures")
+print("hybrid commit signatures %d bytes %s" % (len(sizes), sizes))
+' "$http"
+}
+
 send_tx() {
   local home="$1"
   local node="$2"
@@ -151,6 +209,8 @@ prove_single() {
     return 1
   fi
   read -r height hash <<<"$sent"
+  assert_secp_account "$home" "$node" "$val"
+  assert_hybrid_commit "$node"
   log "single height=${height} tx=${hash}"
   printf 'single %s %s\n' "$height" "$hash" >>"$BASE/result.txt"
 }
@@ -183,11 +243,14 @@ prove_four() {
     return 1
   fi
   recip="$("$BIN" keys show node1 --address --keyring-backend "$KEYRING" --home "$out/node1/fluentum")"
-  local sent
+  local sender sent
+  sender="$("$BIN" keys show node0 --address --keyring-backend "$KEYRING" --home "$out/node0/fluentum")"
   if ! sent="$(send_tx "$out/node0/fluentum" "$node" "$chain" node0 "$recip")"; then
     return 1
   fi
   read -r height hash <<<"$sent"
+  assert_secp_account "$out/node0/fluentum" "$node" "$sender"
+  assert_hybrid_commit "$node"
   log "four height=${height} peers=${peers} tx=${hash}"
   printf 'four %s %s %s\n' "$height" "$peers" "$hash" >>"$BASE/result.txt"
 }

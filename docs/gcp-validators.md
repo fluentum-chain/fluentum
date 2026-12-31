@@ -1,10 +1,19 @@
-# Four Google Cloud validators
+# Google Cloud validators
 
-Four Debian 12 VMs in one VPC, one validator each, produce blocks on
-chain id `fluentum-testnet-1`. Three VMs are in Jakarta
-(`asia-southeast2`). One is in Singapore (`asia-southeast1`). Consensus
-keys stay ed25519. ML-DSA-65 is not enabled on this chain; see
-`docs/ml-dsa.md`.
+The live chain has six validators on chain id `fluentum-testnet-1`:
+four team validators (val-1, val-2, val-3, and val-4) on Google Cloud,
+plus two remote validators (eu-west and us-west). The seed sentry is
+`fluentum-seed-sg`. The full node is `fluentum-web`.
+
+The four team validators are Debian 12 VMs in one VPC, one validator
+each. Three VMs are in Jakarta (`asia-southeast2`). One is in
+Singapore (`asia-southeast1`). The steps below create those four team
+VMs. They do not create the remote validators, the seed, or the web
+full node. Consensus keys on this chain are the hybrid
+ML-DSA-65 and Ed25519 scheme. The P2P node key stays Ed25519. Peer
+encryption can be the hybrid ML-KEM-768 and X25519 handshake; that is
+transport confidentiality, not a post-quantum node identity. See
+`docs/adr/0004-hybrid-signing.md` and `docs/p2p-handshake-rollout.md`.
 
 P2P is private between the validators. RPC, REST, and gRPC are not
 public. The public way to watch the chain and request test tokens is
@@ -18,7 +27,7 @@ It is not a private key. Do not copy `priv_validator_key.json`,
 shell. Do not commit genesis files, peer lists, or keys.
 
 Replace `PROJECT` and `NETWORK` if the project or VPC is not the default
-network. The four VMs must share `NETWORK`.
+network. The four team VMs must share `NETWORK`.
 
 ```bash
 export NETWORK=default
@@ -231,8 +240,11 @@ sudo systemctl enable --now fluentum-validator
 sudo systemctl status fluentum-validator --no-pager
 ```
 
-A committed block requires three of the four signatures, because each
-validator has equal stake.
+At the original four-validator start, a committed block required three
+of the four signatures, because each of those validators had equal
+stake. The live set is now the four team validators plus eu-west and
+us-west. A commit needs more than two thirds of the current voting
+power.
 
 RPC is `127.0.0.1:26657` on the VM. From the build machine, use SSH rather
 than opening 26657:
@@ -274,7 +286,10 @@ The live `fluentum-testnet-1` genesis uses these figures:
 
 These tokenomics are a draft for the testnet. There is no mainnet, and
 FLUM has never been deployed as a real token. Testnet tokens have no
-value. SLIP-44 coin type 4400 is registered as FLUM.
+value. SLIP-44 coin type 4400 is registered as FLUM. New account keys
+from `fluentumd keys add` use coin type 118. A key already stored on a
+validator, including one derived with `--coin-type 4400`, is not
+re-derived. See `docs/secp256k1-account-rollout.md`.
 
 ## Faucet funding
 

@@ -1,7 +1,9 @@
 # Local devnet
 
-Phase 1 runs two networks on one machine. Both use ed25519 consensus keys.
-ML-DSA-65 is not enabled. See `docs/ml-dsa.md` for how to turn it on later.
+Both local networks use hybrid Ed25519 and ML-DSA-65 consensus keys.
+`fluentumd keys add` creates secp256k1 account keys. A hybrid account
+key is `--key-type hybrid_ed25519_ml_dsa_65`. See
+`docs/adr/0004-hybrid-signing.md` and `docs/adr/0007-secp256k1-accounts.md`.
 
 | Network | Chain id | Validators | Command |
 | --- | --- | --- | --- |
@@ -55,9 +57,10 @@ addresses and the transaction hash are not secrets. Do not copy a home
 directory into the repository.
 
 `fluentumd keys add` in this script uses the default BIP-44 coin type
-4400. A home created while the default was 118 derived its accounts on
-`m/44'/118'/0'/0/0`. Recreate that home. The same mnemonic derives a
-different address under coin type 4400. See the migration note in
+118 (`m/44'/118'/0'/0/0`). A home created while the default was 4400
+derived its accounts on `m/44'/4400'/0'/0/0`. Recreate that home. The
+same mnemonic derives a different address under coin type 118. A stored
+keyring is not rewritten. See the 17 December note in
 `docs/adr/0002-naming.md`.
 
 `bash scripts/devnet.sh stop` stops processes recorded in
