@@ -1,0 +1,32 @@
+{
+  "name": "@fluentum/mcp-readonly",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Strictly read-only MCP stdio server and validator setup/monitoring kit for Fluentum (fluentum-testnet-1)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "bin": {
+    "fluentum-mcp-readonly": "./dist/cli-mcp.js",
+    "fluentum-validator-kit": "./dist/cli-validator-kit.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "clean": "rm -rf dist",
+    "start": "node dist/cli-mcp.js",
+    "validator-kit": "node dist/cli-validator-kit.js",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "test:live": "npm run build && FLUENTUM_LIVE_TEST=1 node --test dist/test/live.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0"
+  }
+}
