@@ -1,5 +1,15 @@
 import { hexToBech32 } from "./bech32.js";
 import { assertReadOnlyRequest } from "./readonly-guard.js";
+import {
+  decodeAbciUpgrade,
+  errorText,
+  isObject,
+  isValidBlockTime,
+  nonNegativeInt,
+  PQ_STEP2A_CONDITION,
+  validatedPlan,
+  type RawUpgradePlan,
+} from "./validation.js";
 
 export const DEFAULT_ENDPOINT = "https://seed.fluentum.tech";
 export const DEFAULT_CHAIN_ID = "fluentum-testnet-1";
@@ -136,6 +146,7 @@ export interface ValidatorInfo {
 }
 
 export interface ValidatorsResult {
+  dataErrors: string[];
   totalValidators: number;
   bondedValidators: number;
   jailedValidators: number;
@@ -184,6 +195,8 @@ export interface UpgradePlanView {
 }
 
 export interface UpgradeScheduleResult {
+  status: "scheduled" | "pending" | "none" | "unknown";
+  dataErrors: string[];
   chainId: string;
   currentHeight: number;
   currentBlockTime: string;
@@ -220,8 +233,8 @@ function parseFloatSafe(value: unknown, fallback = 0): number {
 
 export function createClientFromEnv(overrides?: Partial<FluentumClientConfig>): FluentumClient {
   const shared = process.env.FLUENTUM_ENDPOINT?.trim() || DEFAULT_ENDPOINT;
-  const rpcUrl = overrides?.rpcUrl ?? process.env.FLUENTUM_RPC_URL?.trim() ?? shared;
-  const restUrl = overrides?.restUrl ?? process.env.FLUENTUM_REST_URL?.trim() ?? shared;
+  const rpcUrl = overrides?.rpcUrl?.trim() || process.env.FLUENTUM_RPC_URL?.trim() || shared;
+  const restUrl = overrides?.restUrl?.trim() || process.env.FLUENTUM_REST_URL?.trim() || shared;
   const envTimeout = process.env.FLUENTUM_TIMEOUT_MS
     ? Number.parseInt(process.env.FLUENTUM_TIMEOUT_MS, 10)
     : DEFAULT_TIMEOUT_MS;
@@ -272,7 +285,12 @@ export class FluentumClient {
         method: "GET",
         headers: { Accept: "application/json" },
         signal: controller.signal,
+        redirect: "error",
       });
+      if ((res.status >= 300 && res.status < 400) || res.type === "opaqueredirect" || res.redirected) {
+        await res.body?.cancel();
+        throw new Error("HTTP redirects are forbidden: this client only queries the configured endpoint.");
+      }
       const text = await res.text();
       if (!res.ok) {
         throw new FluentumHttpError(res.status, url.toString(), text);
@@ -285,16 +303,34 @@ export class FluentumClient {
 
   async getChainStatus(): Promise<ChainStatus> {
     const data = await this.getJson<any>(this.rpcUrl, "/status");
-    const result = data?.result ?? {};
-    const nodeInfo = result.node_info ?? {};
-    const syncInfo = result.sync_info ?? {};
+    if (!isObject(data)) throw new Error("Malformed /status response: expected an object.");
+    if (data.error != null) throw new Error("JSON-RPC error returned by /status.");
+    const result = data.result;
+    if (!isObject(result) || !isObject(result.node_info) || !isObject(result.sync_info)) {
+      throw new Error("Malformed /status response: missing node_info or sync_info.");
+    }
+    const nodeInfo = result.node_info;
+    const syncInfo = result.sync_info;
+    if (typeof nodeInfo.network !== "string" || nodeInfo.network.trim() === "") {
+      throw new Error("Malformed /status response: missing chain id.");
+    }
+    const height = nonNegativeInt(syncInfo.latest_block_height);
+    if (height === null || height < 1) {
+      throw new Error("Malformed /status response: latest_block_height must be a positive integer.");
+    }
+    if (!isValidBlockTime(syncInfo.latest_block_time)) {
+      throw new Error("Malformed /status response: missing or invalid latest_block_time.");
+    }
+    if (typeof syncInfo.catching_up !== "boolean") {
+      throw new Error("Malformed /status response: catching_up must be a boolean.");
+    }
     return {
-      chainId: String(nodeInfo.network ?? ""),
-      latestBlockHeight: parseIntSafe(syncInfo.latest_block_height),
-      latestBlockTime: String(syncInfo.latest_block_time ?? ""),
+      chainId: nodeInfo.network,
+      latestBlockHeight: height,
+      latestBlockTime: syncInfo.latest_block_time,
       latestBlockHash: String(syncInfo.latest_block_hash ?? ""),
       earliestBlockHeight: parseIntSafe(syncInfo.earliest_block_height),
-      catchingUp: Boolean(syncInfo.catching_up),
+      catchingUp: syncInfo.catching_up,
       moniker: String(nodeInfo.moniker ?? ""),
       nodeId: String(nodeInfo.id ?? ""),
       cometVersion: String(nodeInfo.version ?? ""),
@@ -466,6 +502,8 @@ export class FluentumClient {
   }
 
   async getValidators(options?: { status?: string; limit?: number }): Promise<ValidatorsResult> {
+    const dataErrors: string[] = [];
+    let signingFetchFailed = false;
     const limit = Math.max(1, Math.min(200, Math.floor(options?.limit ?? 100)));
     const [stakingRes, poolRes, signingRes, slashingParamsRes, rpcValsRes] = await Promise.all([
       this.getJson<any>(this.restUrl, "/cosmos/staking/v1beta1/validators", {
@@ -475,7 +513,11 @@ export class FluentumClient {
       this.getJson<any>(this.restUrl, "/cosmos/staking/v1beta1/pool").catch(() => null),
       this.getJson<any>(this.restUrl, "/cosmos/slashing/v1beta1/signing_infos", {
         "pagination.limit": limit,
-      }).catch(() => null),
+      }).catch((err) => {
+        dataErrors.push("Signing info unavailable (" + errorText(err) + ").");
+        signingFetchFailed = true;
+        return null;
+      }),
       this.getJson<any>(this.restUrl, "/cosmos/slashing/v1beta1/params").catch(() => null),
       this.getJson<any>(this.rpcUrl, "/validators", { per_page: limit }).catch(() => null),
     ]);
@@ -496,33 +538,63 @@ export class FluentumClient {
     }
 
     const signingByCons = new Map<string, ValidatorSigningInfo>();
-    const rawInfos: any[] = Array.isArray(signingRes?.info) ? signingRes.info : [];
+    let rawInfos: any[] = [];
+    if (!signingFetchFailed) {
+      if (!isObject(signingRes) || signingRes.error != null || !Array.isArray(signingRes.info)) {
+        dataErrors.push("Signing info response is malformed.");
+      } else {
+        rawInfos = signingRes.info;
+        if (signingRes.pagination?.next_key) {
+          dataErrors.push("Signing info response is incomplete (more pages are available).");
+        }
+      }
+    }
     for (const info of rawInfos) {
-      const addr = String(info?.address ?? "");
-      if (!addr) continue;
+      const addr = isObject(info) && typeof info.address === "string" ? info.address : "";
+      const missed = isObject(info) ? nonNegativeInt(info.missed_blocks_counter) : null;
+      const startHeight = isObject(info) ? nonNegativeInt(info.start_height) : null;
+      const indexOffset = isObject(info) ? nonNegativeInt(info.index_offset) : null;
+      if (
+        !addr ||
+        missed === null ||
+        startHeight === null ||
+        indexOffset === null ||
+        typeof info.tombstoned !== "boolean" ||
+        signingByCons.has(addr)
+      ) {
+        dataErrors.push("Malformed signing info entry" + (addr ? " for " + addr : "") + ".");
+        if (addr) signingByCons.delete(addr);
+        continue;
+      }
       signingByCons.set(addr, {
         consensusAddress: addr,
-        startHeight: parseIntSafe(info?.start_height),
-        indexOffset: parseIntSafe(info?.index_offset),
+        startHeight,
+        indexOffset,
         jailedUntil: String(info?.jailed_until ?? ""),
-        tombstoned: Boolean(info?.tombstoned),
-        missedBlocksCounter: parseIntSafe(info?.missed_blocks_counter),
+        tombstoned: info.tombstoned,
+        missedBlocksCounter: missed,
       });
     }
 
     let slashingParams: SlashingParams | null = null;
-    if (slashingParamsRes?.params) {
-      const p = slashingParamsRes.params;
-      const window = parseIntSafe(p.signed_blocks_window);
-      const minSigned = parseFloatSafe(p.min_signed_per_window);
+    const p = isObject(slashingParamsRes) && isObject(slashingParamsRes.params) ? slashingParamsRes.params : null;
+    const window = p ? nonNegativeInt(p.signed_blocks_window) : null;
+    const minRaw = p?.min_signed_per_window;
+    const minSigned =
+      (typeof minRaw === "string" && /^\d+(?:\.\d+)?$/.test(minRaw)) || typeof minRaw === "number"
+        ? Number(minRaw)
+        : NaN;
+    if (p && window !== null && window > 0 && Number.isFinite(minSigned) && minSigned >= 0 && minSigned <= 1) {
       slashingParams = {
         signedBlocksWindow: window,
         minSignedPerWindow: minSigned,
-        maxMissedBlocksBeforeJail: window > 0 ? Math.floor(window * (1 - minSigned)) : 0,
+        maxMissedBlocksBeforeJail: Math.floor(window * (1 - minSigned)),
         downtimeJailDuration: String(p.downtime_jail_duration ?? ""),
         slashFractionDoubleSign: String(p.slash_fraction_double_sign ?? ""),
         slashFractionDowntime: String(p.slash_fraction_downtime ?? ""),
       };
+    } else {
+      dataErrors.push("Slashing parameters are unavailable or malformed.");
     }
 
     const bondedTokens = String(poolRes?.pool?.bonded_tokens ?? "0");
@@ -531,9 +603,29 @@ export class FluentumClient {
 
     const matchedCons = new Set<string>();
     const rawValidators: any[] = Array.isArray(stakingRes?.validators) ? stakingRes.validators : [];
-    const validators: ValidatorInfo[] = rawValidators.map((v) => {
-      const tokens = String(v?.tokens ?? "0");
+    if (!isObject(stakingRes) || !Array.isArray(stakingRes.validators)) {
+      dataErrors.push("Validator list response is malformed.");
+    } else if (stakingRes.pagination?.next_key) {
+      dataErrors.push("Validator list response is incomplete (more pages are available).");
+    }
+    const validators: ValidatorInfo[] = rawValidators.filter((v) => {
+      if (isObject(v)) return true;
+      dataErrors.push("Malformed validator entry.");
+      return false;
+    }).map((v) => {
+      const rawTokens = String(v?.tokens ?? "");
+      const validTokens = /^\d+$/.test(rawTokens);
+      const tokens = validTokens ? rawTokens : "0";
       const status = String(v?.status ?? "");
+      if (
+        !validTokens ||
+        typeof v.jailed !== "boolean" ||
+        !["BOND_STATUS_BONDED", "BOND_STATUS_UNBONDING", "BOND_STATUS_UNBONDED"].includes(status) ||
+        typeof v.operator_address !== "string" ||
+        v.operator_address === ""
+      ) {
+        dataErrors.push("Malformed validator entry" + (typeof v.operator_address === "string" ? " for " + v.operator_address : "") + ".");
+      }
       const bonded = status === "BOND_STATUS_BONDED";
       const pubKeyValue = String(v?.consensus_pubkey?.key ?? "");
       const consAddr = pubKeyValue ? (pubKeyToConsAddr.get(pubKeyValue) ?? null) : null;
@@ -570,6 +662,7 @@ export class FluentumClient {
     }
 
     return {
+      dataErrors,
       totalValidators: validators.length,
       bondedValidators: validators.filter((v) => v.bonded).length,
       jailedValidators: validators.filter((v) => v.jailed).length,
@@ -689,95 +782,106 @@ export class FluentumClient {
     }
 
     const notes: string[] = [];
+    const dataErrors: string[] = [];
     let restCurrentPlanAvailable = true;
+    let currentPlanKnown = false;
     let activePlan: UpgradePlanView | null = null;
+    const view = (
+      raw: RawUpgradePlan,
+      source: UpgradePlanView["source"],
+      extra?: { proposalId?: string; proposalStatus?: string },
+    ) => this.buildUpgradePlanView(raw, source, currentHeight, currentBlockMs, averageBlockTimeSeconds, extra);
 
-    // 1) Try standard Cosmos REST upgrade endpoint first (works on private/local nodes).
+    // 1) Standard Cosmos REST upgrade endpoint (available on private/local nodes).
     try {
       const planRes = await this.getJson<any>(this.restUrl, "/cosmos/upgrade/v1beta1/current_plan");
-      if (planRes?.plan?.name) {
-        activePlan = this.buildUpgradePlanView(
-          {
-            name: String(planRes.plan.name),
-            height: parseIntSafe(planRes.plan.height),
-            info: String(planRes.plan.info ?? ""),
-          },
-          "rest_current_plan",
-          currentHeight,
-          currentBlockMs,
-          averageBlockTimeSeconds,
-        );
+      if (!isObject(planRes) || planRes.error != null || !Object.prototype.hasOwnProperty.call(planRes, "plan")) {
+        throw new Error("Malformed REST current_plan response");
       }
+      if (planRes.plan !== null) activePlan = view(validatedPlan(planRes.plan), "rest_current_plan");
+      currentPlanKnown = true;
     } catch (err) {
-      if (err instanceof FluentumHttpError && (err.status === 403 || err.status === 404 || err.status === 501)) {
-        restCurrentPlanAvailable = false;
-        notes.push(
-          `REST /cosmos/upgrade/v1beta1/current_plan returned HTTP ${err.status} on this endpoint; falling back to ABCI query and gov/v1 MsgSoftwareUpgrade proposals.`,
-        );
-      } else {
-        throw err;
+      restCurrentPlanAvailable = false;
+      notes.push(
+        "REST /cosmos/upgrade/v1beta1/current_plan returned " + errorText(err) +
+        " on this endpoint; falling back to ABCI query and gov/v1 MsgSoftwareUpgrade proposals.",
+      );
+    }
+
+    // 2) ABCI CurrentPlan is also authoritative, including when it returns an empty plan.
+    if (!currentPlanKnown) {
+      try {
+        const abci = await this.getJson<any>(this.rpcUrl, "/abci_query", {
+          path: '"/cosmos.upgrade.v1beta1.Query/CurrentPlan"',
+        });
+        const plan = decodeAbciUpgrade(abci);
+        if (plan) activePlan = view(plan, "abci_current_plan");
+        currentPlanKnown = true;
+      } catch (err) {
+        dataErrors.push("Current upgrade plan is unknown: ABCI query failed (" + errorText(err) + ").");
       }
     }
 
-    // 2) Inspect gov/v1 proposals for passed or pending MsgSoftwareUpgrade plans.
+    // 3) Inspect gov/v1 proposals for software upgrades.
     const pendingGovernanceUpgradeProposals: UpgradePlanView[] = [];
+    let inferredPlan: UpgradePlanView | null = null;
     try {
       const rawProps = await this.getJson<any>(this.restUrl, "/cosmos/gov/v1/proposals", {
         "pagination.limit": 50,
         "pagination.reverse": "true",
       });
-      const proposals: any[] = Array.isArray(rawProps?.proposals) ? rawProps.proposals : [];
-      for (const prop of proposals) {
-        const propStatus = String(prop?.status ?? "");
-        const messages: any[] = Array.isArray(prop?.messages) ? prop.messages : [];
-        for (const msg of messages) {
-          if (msg?.["@type"] !== "/cosmos.upgrade.v1beta1.MsgSoftwareUpgrade" || !msg?.plan?.name) {
-            continue;
-          }
-          const planHeight = parseIntSafe(msg.plan.height);
-          if (planHeight <= currentHeight) continue;
-          const view = this.buildUpgradePlanView(
-            {
-              name: String(msg.plan.name),
-              height: planHeight,
-              info: String(msg.plan.info ?? ""),
-            },
-            "gov_proposal",
-            currentHeight,
-            currentBlockMs,
-            averageBlockTimeSeconds,
-            { proposalId: String(prop?.id ?? ""), proposalStatus: propStatus },
-          );
-          if (propStatus === "PROPOSAL_STATUS_PASSED" && !activePlan) {
-            activePlan = view;
-          } else if (
-            propStatus === "PROPOSAL_STATUS_VOTING_PERIOD" ||
-            propStatus === "PROPOSAL_STATUS_DEPOSIT_PERIOD"
-          ) {
-            pendingGovernanceUpgradeProposals.push(view);
+      if (!isObject(rawProps) || rawProps.error != null || !Array.isArray(rawProps.proposals)) {
+        throw new Error("Malformed governance proposals response");
+      }
+      for (const prop of rawProps.proposals) {
+        if (!isObject(prop) || typeof prop.status !== "string" || !Array.isArray(prop.messages)) {
+          throw new Error("Malformed governance proposal");
+        }
+        const propStatus: string = prop.status;
+        const relevant =
+          propStatus === "PROPOSAL_STATUS_PASSED" ||
+          propStatus === "PROPOSAL_STATUS_VOTING_PERIOD" ||
+          propStatus === "PROPOSAL_STATUS_DEPOSIT_PERIOD";
+        for (const msg of prop.messages) {
+          if (!isObject(msg)) throw new Error("Malformed governance proposal message");
+          if (msg["@type"] !== "/cosmos.upgrade.v1beta1.MsgSoftwareUpgrade" || !relevant) continue;
+          const plan = validatedPlan(msg.plan);
+          if (plan.height <= currentHeight) continue;
+          const proposalView = view(plan, "gov_proposal", {
+            proposalId: String(prop.id ?? ""),
+            proposalStatus: propStatus,
+          });
+          if (propStatus !== "PROPOSAL_STATUS_PASSED") {
+            pendingGovernanceUpgradeProposals.push(proposalView);
+          } else if (!currentPlanKnown && !inferredPlan) {
+            // Historical governance data is used only when neither current-plan query succeeded.
+            inferredPlan = proposalView;
           }
         }
       }
-    } catch {
-      notes.push("Could not query /cosmos/gov/v1/proposals for software upgrade proposals.");
+    } catch (err) {
+      pendingGovernanceUpgradeProposals.length = 0;
+      inferredPlan = null;
+      dataErrors.push(
+        "Could not query /cosmos/gov/v1/proposals for software upgrade proposals (" + errorText(err) + ").",
+      );
     }
+    if (!currentPlanKnown && inferredPlan) activePlan = inferredPlan;
 
-    // 3) If REST was blocked and no passed gov proposal was found, check ABCI CurrentPlan presence.
-    if (!restCurrentPlanAvailable && !activePlan) {
-      try {
-        const abci = await this.getJson<any>(this.rpcUrl, "/abci_query", {
-          path: '"/cosmos.upgrade.v1beta1.Query/CurrentPlan"',
-        });
-        const val = abci?.result?.response?.value;
-        if (typeof val === "string" && val.length > 0) {
-          notes.push("ABCI /cosmos.upgrade.v1beta1.Query/CurrentPlan returned a non-empty protobuf payload.");
-        }
-      } catch {
-        // Ignore ABCI fallback failure.
-      }
-    }
+    notes.push(...dataErrors);
+    const planned: UpgradePlanView[] = [...pendingGovernanceUpgradeProposals];
+    if (activePlan) planned.unshift(activePlan);
+    if (planned.some((p) => p.name === "pq-step2-enable-pure")) notes.push(PQ_STEP2A_CONDITION);
+
+    let upgradeStatus: UpgradeScheduleResult["status"];
+    if (!currentPlanKnown || dataErrors.length > 0) upgradeStatus = "unknown";
+    else if (activePlan) upgradeStatus = "scheduled";
+    else if (pendingGovernanceUpgradeProposals.length > 0) upgradeStatus = "pending";
+    else upgradeStatus = "none";
 
     return {
+      status: upgradeStatus,
+      dataErrors,
       chainId: status.chainId,
       currentHeight,
       currentBlockTime: status.latestBlockTime,

@@ -1,4 +1,5 @@
-import { FluentumClient, type UpgradePlanView, type ValidatorInfo } from "../client.js";
+import { DEFAULT_CHAIN_ID, FluentumClient, type UpgradePlanView, type ValidatorInfo } from "../client.js";
+import { isValidBlockTime, PQ_STEP2A_CONDITION } from "../validation.js";
 
 export type CheckSeverity = "OK" | "WARN" | "CRITICAL";
 
@@ -89,7 +90,16 @@ export async function runValidatorHealthCheck(
   const blockAgeSec = Number.isFinite(latestMs) ? Math.max(0, Math.round((nowMs - latestMs) / 1000)) : null;
   let syncStatus: CheckSeverity = "OK";
   let syncSummary = `Synced at height ${status.latestBlockHeight}` + (blockAgeSec !== null ? ` (age ${blockAgeSec}s)` : "");
-  if (status.catchingUp) {
+  if (
+    !isValidBlockTime(status.latestBlockTime) ||
+    !Number.isSafeInteger(status.latestBlockHeight) ||
+    status.latestBlockHeight < 1 ||
+    typeof status.catchingUp !== "boolean" ||
+    !status.chainId
+  ) {
+    syncStatus = "CRITICAL";
+    syncSummary = "Node status is unknown: required status fields are missing or invalid.";
+  } else if (status.catchingUp) {
     syncStatus = "CRITICAL";
     syncSummary = `Node is catching up (height ${status.latestBlockHeight})`;
   } else if (blockAgeSec !== null && blockAgeSec >= thresholds.blockStaleCritSeconds) {
@@ -110,6 +120,16 @@ export async function runValidatorHealthCheck(
       blockAgeSeconds: blockAgeSec,
       moniker: status.moniker,
     },
+  });
+
+  checks.push({
+    name: "chain_id",
+    status: status.chainId === DEFAULT_CHAIN_ID ? "OK" : "WARN",
+    summary:
+      status.chainId === DEFAULT_CHAIN_ID
+        ? "Chain id is " + DEFAULT_CHAIN_ID
+        : "Chain id mismatch: expected " + DEFAULT_CHAIN_ID + ", got " + (status.chainId || "unknown"),
+    details: { expected: DEFAULT_CHAIN_ID, actual: status.chainId },
   });
 
   // 2 & 3) Validator status (bonded / jailed / tombstoned) + missed blocks
@@ -210,11 +230,20 @@ export async function runValidatorHealthCheck(
       },
     });
 
+    const missingSigning = valResult.validators.filter((v) => v.bonded && !v.signingInfo);
+    const signingUnavailable = missingSigning.length > 0 || valResult.dataErrors.length > 0;
     checks.push({
       name: "missed_blocks",
-      status: critMissedList.length > 0 ? "CRITICAL" : highMissed.length > 0 ? "WARN" : "OK",
-      summary:
-        highMissed.length === 0
+      status:
+        critMissedList.length > 0
+          ? "CRITICAL"
+          : highMissed.length > 0 || signingUnavailable
+            ? "WARN"
+            : "OK",
+      summary: signingUnavailable
+        ? `Signing or slashing data is unavailable or incomplete for ${missingSigning.length} bonded validator(s); missed-block status cannot be confirmed.` +
+          (highMissed.length > 0 ? ` ${highMissed.length} bonded validator(s) have >= ${warnMissed} missed blocks.` : "")
+        : highMissed.length === 0
           ? `All bonded validators within missed-block threshold (< ${warnMissed} / ${maxMissed})`
           : `${highMissed.length} bonded validator(s) have >= ${warnMissed} missed blocks`,
       details: {
@@ -226,7 +255,18 @@ export async function runValidatorHealthCheck(
           moniker: v.moniker,
           missedBlocksCounter: v.signingInfo?.missedBlocksCounter ?? null,
         })),
+        missingSigningInfo: missingSigning.map((v) => v.operatorAddress),
+        dataErrors: valResult.dataErrors,
       },
+    });
+  }
+
+  if (valResult.dataErrors.length > 0) {
+    checks.push({
+      name: "validator_data",
+      status: "WARN",
+      summary: valResult.dataErrors.join(" "),
+      details: { dataErrors: valResult.dataErrors },
     });
   }
 
@@ -237,7 +277,12 @@ export async function runValidatorHealthCheck(
   ];
   let upgStatus: CheckSeverity = "OK";
   let upgSummary = "No scheduled or pending software upgrades.";
+  if (upgrade.status === "unknown" || upgrade.dataErrors.length > 0) {
+    upgStatus = "WARN";
+    upgSummary = "Upgrade status unknown: " + (upgrade.dataErrors.join(" ") || "upgrade data could not be read.");
+  }
   if (relevantPlans.length > 0) {
+    const unknownMessage = upgrade.status === "unknown" || upgrade.dataErrors.length > 0 ? upgSummary : null;
     const nearest = [...relevantPlans].sort((a, b) => a.blocksRemaining - b.blocksRemaining)[0];
     const hoursRemaining =
       nearest.estimatedSecondsRemaining !== null
@@ -252,6 +297,11 @@ export async function runValidatorHealthCheck(
       upgStatus = "WARN";
     }
     upgSummary = `${isActive ? "Active" : "Pending gov"} upgrade "${nearest.name}" at height ${nearest.height} (${nearest.blocksRemaining} blocks remaining${hoursRemaining !== null ? `, ~${hoursRemaining}h, ETA ${nearest.estimatedTimeUtc}` : ""}). Do NOT install the new binary before halt height.`;
+    if (nearest.name === "pq-step2-enable-pure") upgSummary += " " + PQ_STEP2A_CONDITION;
+    if (unknownMessage !== null) {
+      upgStatus = worstStatus([upgStatus, "WARN"]);
+      upgSummary = unknownMessage + " " + upgSummary;
+    }
   }
 
   checks.push({
@@ -259,6 +309,9 @@ export async function runValidatorHealthCheck(
     status: upgStatus,
     summary: upgSummary,
     details: {
+      upgradeStatus: upgrade.status,
+      dataErrors: upgrade.dataErrors,
+      notes: upgrade.notes,
       averageBlockTimeSeconds: upgrade.averageBlockTimeSeconds,
       activePlan: upgrade.activePlan,
       pendingGovernanceUpgradeProposals: upgrade.pendingGovernanceUpgradeProposals,

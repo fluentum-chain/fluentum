@@ -20,60 +20,83 @@ Environment variables:
 `);
 }
 
-function getFlagValue(args: string[], flag: string): string | undefined {
-  const idx = args.indexOf(flag);
-  if (idx === -1 || idx + 1 >= args.length) return undefined;
-  return args[idx + 1];
+function parseOptions(cmd: string, args: string[]) {
+  const allowed = new Set<string>(["--help"]);
+  if (cmd === "checklist" || cmd === "health") allowed.add("--json");
+  if (cmd === "health") {
+    allowed.add("--validator");
+    allowed.add("--endpoint");
+  }
+  const values = new Map<string, string>();
+  const switches = new Set<string>();
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    const eq = arg.indexOf("=");
+    const flag = arg.startsWith("--") && eq !== -1 ? arg.slice(0, eq) : arg;
+    if (!allowed.has(flag)) throw new Error("Unknown or unsupported argument: " + arg);
+    if (values.has(flag) || switches.has(flag)) throw new Error("Duplicate option: " + flag);
+    if (flag === "--validator" || flag === "--endpoint") {
+      const value = eq !== -1 ? arg.slice(eq + 1) : args[++i];
+      if (value === undefined || value.trim() === "" || value.startsWith("-")) {
+        throw new Error(flag + " requires a non-empty value.");
+      }
+      values.set(flag, value.trim());
+    } else {
+      if (eq !== -1) throw new Error(flag + " does not take a value.");
+      switches.add(flag);
+    }
+  }
+  return { values, switches };
 }
 
 async function main() {
   const args = process.argv.slice(2);
   const cmd = args[0];
-  const asJson = args.includes("--json");
 
   if (!cmd || cmd === "-h" || cmd === "--help") {
+    if (args.length > 1) throw new Error("Unknown or unsupported argument: " + args[1]);
     printHelp();
-    process.exit(0);
+    return;
+  }
+  if (cmd !== "checklist" && cmd !== "alerts" && cmd !== "health") {
+    throw new Error("Unknown command: " + cmd);
+  }
+
+  const { values, switches } = parseOptions(cmd, args.slice(1));
+  const asJson = switches.has("--json");
+  if (switches.has("--help")) {
+    printHelp();
+    return;
   }
 
   if (cmd === "checklist") {
     const checklist = getValidatorJoinChecklist();
-    if (asJson) {
-      console.log(JSON.stringify(checklist, null, 2));
-    } else {
-      console.log(formatChecklistMarkdown(checklist));
-    }
-    process.exit(0);
+    console.log(asJson ? JSON.stringify(checklist, null, 2) : formatChecklistMarkdown(checklist));
+    return;
   }
 
   if (cmd === "alerts") {
     console.log(getAlertHintsMarkdown());
-    process.exit(0);
+    return;
   }
 
-  if (cmd === "health") {
-    const endpoint = getFlagValue(args, "--endpoint");
-    const validator = getFlagValue(args, "--validator");
-    const client = createClientFromEnv(endpoint ? { rpcUrl: endpoint, restUrl: endpoint } : undefined);
-    const report = await runValidatorHealthCheck(client, { validator });
-    if (asJson) {
-      console.log(JSON.stringify(report, null, 2));
-    } else {
-      console.log(`Fluentum Validator Health [${report.overallStatus}] — ${report.chainId} @ height ${report.latestBlockHeight}`);
-      console.log(`Checked at: ${report.checkedAtUtc} | Endpoint: ${report.endpoint.rpcUrl}`);
-      for (const c of report.checks) {
-        console.log(`  [${c.status}] ${c.name}: ${c.summary}`);
-      }
+  const endpoint = values.get("--endpoint");
+  const validator = values.get("--validator");
+  const client = createClientFromEnv(endpoint ? { rpcUrl: endpoint, restUrl: endpoint } : undefined);
+  const report = await runValidatorHealthCheck(client, { validator });
+  if (asJson) {
+    console.log(JSON.stringify(report, null, 2));
+  } else {
+    console.log("Fluentum Validator Health [" + report.overallStatus + "] — " + report.chainId + " @ height " + report.latestBlockHeight);
+    console.log("Checked at: " + report.checkedAtUtc + " | Endpoint: " + report.endpoint.rpcUrl);
+    for (const c of report.checks) {
+      console.log("  [" + c.status + "] " + c.name + ": " + c.summary);
     }
-    process.exit(report.exitCode);
   }
-
-  console.error(`Unknown command: ${cmd}`);
-  printHelp();
-  process.exit(1);
+  process.exitCode = report.exitCode;
 }
 
 main().catch((err) => {
-  console.error(`fluentum-validator-kit error: ${err instanceof Error ? err.message : String(err)}`);
-  process.exit(2);
+  console.error("fluentum-validator-kit error: " + (err instanceof Error ? err.message : String(err)));
+  process.exitCode = 2;
 });

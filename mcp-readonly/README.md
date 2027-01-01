@@ -3,7 +3,7 @@
 Strictly read-only [Model Context Protocol (MCP)](https://modelcontextprotocol.io) stdio server and validator setup/monitoring kit for the Fluentum testnet (`fluentum-testnet-1`).
 
 > **Status:** Not yet published to npm or any public MCP registry. Build and run from source.
-> **Strictly Read-Only:** No signing, no key handling, no mnemonic input, no transaction broadcast, and no faucet calls. All outbound HTTP requests are enforced to `GET`/`HEAD` only, and broadcast/signing/faucet/key paths are unconditionally rejected by `src/readonly-guard.ts`.
+> **Strictly Read-Only:** No signing, no key handling, no mnemonic input, no transaction broadcast, and no faucet calls. All runtime outbound HTTP requests are enforced to `GET`, HTTP redirects are rejected, and broadcast/signing/faucet/key paths are rejected by `src/readonly-guard.ts`.
 
 ## Configuration
 
@@ -86,3 +86,11 @@ node dist/cli-validator-kit.js alerts
 ## License
 
 Apache-2.0 — see [`LICENSE`](./LICENSE).
+
+## Monitoring notes
+
+Health checks warn when the endpoint reports a chain id other than `fluentum-testnet-1`, or when signing or upgrade data is unavailable. An invalid or missing CLI flag value exits with code 2. Malformed `/status` data also exits with code 2.
+
+The public seed blocks the REST upgrade endpoint. The client then decodes the read-only ABCI `CurrentPlan` response and also lists pending governance proposals.
+
+PQ Step 2a (`pq-step2-enable-pure`) at height 616000 is estimated for Thu Jan 7, 2027 around 14:07 WIB (07:07 UTC). It is conditional on the PQ Step 1 `pq_shadow_verify` window passing on Jan 6, 2027 at 17:58 WIB with zero mismatches. See https://fluentum.tech/join.html for the current build and upgrade notices.
