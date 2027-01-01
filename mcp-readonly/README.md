@@ -2,8 +2,85 @@
 
 Strictly read-only [Model Context Protocol (MCP)](https://modelcontextprotocol.io) stdio server and validator setup/monitoring kit for the Fluentum testnet (`fluentum-testnet-1`).
 
-> **Status:** Not yet published to npm or any public MCP registry. Build and run from source.
+> **Status:** Version 0.1.0 is prepared for publication to npm and the official MCP Registry. If the npm package is not available yet, follow the source build instructions below.
 > **Strictly Read-Only:** No signing, no key handling, no mnemonic input, no transaction broadcast, and no faucet calls. All runtime outbound HTTP requests are enforced to `GET`, HTTP redirects are rejected, and broadcast/signing/faucet/key paths are rejected by `src/readonly-guard.ts`.
+
+## Install and Use
+
+Requires Node.js 20 or newer. Run the stdio MCP server from npm:
+
+```bash
+npx -y @fluentum/mcp-readonly
+```
+
+The command waits for an MCP client on standard input. No account, API key, or wallet key is needed. You can also install it globally:
+
+```bash
+npm install -g @fluentum/mcp-readonly
+fluentum-mcp-readonly
+```
+
+### Claude Desktop
+
+Open Settings → Developer → Edit Config to edit `claude_desktop_config.json`, add the following, and restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "fluentum-readonly": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@fluentum/mcp-readonly"
+      ],
+      "env": {
+        "FLUENTUM_ENDPOINT": "https://seed.fluentum.tech"
+      }
+    }
+  }
+}
+```
+
+On Windows, if `npx` is not found, use:
+
+```json
+{
+  "mcpServers": {
+    "fluentum-readonly": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "@fluentum/mcp-readonly"
+      ]
+    }
+  }
+}
+```
+
+### Cursor
+
+Add the same configuration to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project), then enable `fluentum-readonly` in Cursor's MCP settings:
+
+```json
+{
+  "mcpServers": {
+    "fluentum-readonly": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@fluentum/mcp-readonly"
+      ],
+      "env": {
+        "FLUENTUM_ENDPOINT": "https://seed.fluentum.tech"
+      }
+    }
+  }
+}
+```
+
+The `env` section is optional. Omit it to use the public Fluentum testnet endpoint.
 
 ## Configuration
 
@@ -31,7 +108,7 @@ npm run test:live
 
 ## MCP Server (stdio)
 
-Run the stdio server directly:
+Run the stdio server directly from a source build:
 
 ```bash
 node dist/cli-mcp.js
@@ -70,6 +147,16 @@ Example MCP client configuration (Claude Desktop / Cursor):
 ## Validator Setup & Monitoring Kit
 
 Uses the same read-only client. Never touches validator keys (`priv_validator_key.json`, `node_key.json`, `keyring-test/`).
+
+Run the validator kit without a global install:
+
+```bash
+npx -y --package=@fluentum/mcp-readonly fluentum-validator-kit checklist
+npx -y --package=@fluentum/mcp-readonly fluentum-validator-kit health
+npx -y --package=@fluentum/mcp-readonly fluentum-validator-kit alerts
+```
+
+Or, after building from source:
 
 ```bash
 # Print the fluentum-testnet-1 validator join checklist

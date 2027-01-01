@@ -1,0 +1,49 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.fluentum-chain/mcp-readonly",
+  "title": "Fluentum Read-Only MCP Server",
+  "description": "Read-only Fluentum testnet blocks, transactions, accounts, validators, governance, and upgrades.",
+  "websiteUrl": "https://fluentum.tech",
+  "repository": {
+    "url": "https://github.com/fluentum-chain/fluentum",
+    "source": "github",
+    "subfolder": "mcp-readonly"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@fluentum/mcp-readonly",
+      "version": "0.1.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "FLUENTUM_ENDPOINT",
+          "description": "Optional base URL for both CometBFT RPC and Cosmos REST.",
+          "format": "string",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "https://seed.fluentum.tech"
+        },
+        {
+          "name": "FLUENTUM_RPC_URL",
+          "description": "Optional CometBFT RPC URL override for nodes that serve RPC and REST separately.",
+          "format": "string",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "FLUENTUM_REST_URL",
+          "description": "Optional Cosmos REST URL override for nodes that serve RPC and REST separately.",
+          "format": "string",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}
