@@ -180,7 +180,12 @@ describe("Static read-only source audit", () => {
 
     const pkg = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"));
     assert.deepEqual(Object.keys(pkg.dependencies ?? {}).sort(), ["@modelcontextprotocol/sdk", "zod"]);
-    assert.equal(pkg.private, true);
+    assert.notEqual(pkg.private, true);
+    const manifest = JSON.parse(readFileSync(join(packageRoot, "server.json"), "utf8"));
+    assert.equal(pkg.mcpName, manifest.name);
+    assert.equal(pkg.version, manifest.version);
+    assert.equal(pkg.name, manifest.packages[0].identifier);
+    assert.equal(pkg.version, manifest.packages[0].version);
   });
 
   it("static audit detects write requests and signing or wallet imports", () => {

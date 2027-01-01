@@ -1,17 +1,46 @@
 {
   "name": "@fluentum/mcp-readonly",
   "version": "0.1.0",
-  "private": true,
   "description": "Strictly read-only MCP stdio server and validator setup/monitoring kit for Fluentum (fluentum-testnet-1)",
+  "mcpName": "io.github.fluentum-chain/mcp-readonly",
   "license": "Apache-2.0",
+  "homepage": "https://github.com/fluentum-chain/fluentum/tree/main/mcp-readonly#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fluentum-chain/fluentum.git",
+    "directory": "mcp-readonly"
+  },
+  "keywords": [
+    "fluentum",
+    "mcp",
+    "model-context-protocol",
+    "cosmos",
+    "cometbft",
+    "blockchain",
+    "validator",
+    "read-only",
+    "post-quantum"
+  ],
   "type": "module",
   "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "bin": {
     "fluentum-mcp-readonly": "./dist/cli-mcp.js",
+    "mcp-readonly": "./dist/cli-mcp.js",
     "fluentum-validator-kit": "./dist/cli-validator-kit.js"
   },
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "!dist/test/**",
+    "README.md",
+    "LICENSE"
+  ],
   "engines": {
     "node": ">=20.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "tsc",
@@ -19,7 +48,8 @@
     "start": "node dist/cli-mcp.js",
     "validator-kit": "node dist/cli-validator-kit.js",
     "test": "npm run build && node --test dist/test/*.test.js",
-    "test:live": "npm run build && FLUENTUM_LIVE_TEST=1 node --test dist/test/live.test.js"
+    "test:live": "npm run build && FLUENTUM_LIVE_TEST=1 node --test dist/test/live.test.js",
+    "prepublishOnly": "npm run clean && npm run build && npm test"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.25.0",

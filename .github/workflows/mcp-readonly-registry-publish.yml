@@ -1,0 +1,97 @@
+name: Publish Fluentum MCP to MCP Registry
+
+# Manual only. Publish @fluentum/mcp-readonly to npm separately before running this workflow.
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: mcp-readonly-registry-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'fluentum-chain/fluentum'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mcp-readonly
+        shell: bash
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.65
+      MCP_PUBLISHER_SHA256: 6c243e09dbc35d5d217dd93fd11e39f3ec9aacbcbe2f32a1a436017720e4e12f
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify the npm package version exists
+        run: |
+          set -euo pipefail
+          npm_package=$(jq -er '[.packages[] | select(.registryType == "npm")] | if length == 1 then .[0].identifier else error("expected one npm package") end' server.json)
+          npm_version=$(jq -er '[.packages[] | select(.registryType == "npm")][0].version' server.json)
+          if [ "$npm_package" != "@fluentum/mcp-readonly" ] || [ -z "$npm_version" ]; then
+            echo "::error::server.json must name @fluentum/mcp-readonly and specify its npm version."
+            exit 1
+          fi
+          response="$RUNNER_TEMP/npm-package.json"
+          status=$(curl --silent --show-error --proto '=https' --tlsv1.2 \
+            --retry 3 --connect-timeout 10 --max-time 30 \
+            --output "$response" --write-out '%{http_code}' \
+            "https://registry.npmjs.org/@fluentum%2Fmcp-readonly/$npm_version") || {
+              echo "::error::Could not query npm for $npm_package@$npm_version."
+              exit 1
+            }
+          if [ "$status" = "404" ]; then
+            echo "::error::$npm_package@$npm_version does not exist on npm. Publish that version to npm from the maintainer's machine, wait for it to become available, and run this workflow again."
+            exit 1
+          fi
+          if [ "$status" != "200" ]; then
+            echo "::error::npm returned HTTP $status while checking $npm_package@$npm_version."
+            exit 1
+          fi
+          expected_mcp_name=$(jq -er '.name' server.json)
+          if ! jq -e --arg name "$npm_package" --arg version "$npm_version" \
+            '.name == $name and .version == $version' "$response" >/dev/null; then
+            echo "::error::npm did not return the exact package $npm_package@$npm_version."
+            exit 1
+          fi
+          if ! jq -e --arg mcp "$expected_mcp_name" '.mcpName == $mcp' "$response" >/dev/null; then
+            echo "::error::$npm_package@$npm_version on npm does not declare mcpName $expected_mcp_name."
+            exit 1
+          fi
+          echo "Found $npm_package@$npm_version on npm."
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/mcp-publisher"
+          mkdir -p "$dir"
+          archive="$dir/mcp-publisher_linux_amd64.tar.gz"
+          curl --fail --location --silent --show-error --retry 3 \
+            --proto '=https' --proto-redir '=https' --tlsv1.2 \
+            --output "$archive" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION/mcp-publisher_linux_amd64.tar.gz"
+          printf '%s  %s\n' "$MCP_PUBLISHER_SHA256" "$archive" | sha256sum --check --strict -
+          tar -xzf "$archive" -C "$dir" mcp-publisher
+          chmod 0755 "$dir/mcp-publisher"
+          rm -f "$archive"
+          echo "$dir" >> "$GITHUB_PATH"
+
+      - name: Validate server.json
+        run: mcp-publisher validate server.json --offline
+
+      - name: Authenticate to MCP Registry
+        run: mcp-publisher login github-oidc
+
+      - name: Publish server to MCP Registry
+        run: mcp-publisher publish
