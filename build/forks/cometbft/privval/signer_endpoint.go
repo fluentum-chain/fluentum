@@ -99,18 +99,16 @@ func (se *signerEndpoint) ReadMessage() (msg privvalproto.Message, err error) {
 
 	err = se.conn.SetReadDeadline(deadline)
 	if err != nil {
+		se.dropConnection()
 		return
 	}
 	protoReader := protoio.NewDelimitedReader(se.conn, maxRemoteSignerMsgSize())
 	_, err = protoReader.ReadMsg(&msg)
-	if _, ok := err.(timeoutError); ok {
-		if err != nil {
+	if err != nil {
+		if _, ok := err.(timeoutError); ok {
 			err = fmt.Errorf("%v: %w", err, ErrReadTimeout)
-		} else {
-			err = fmt.Errorf("empty error: %w", ErrReadTimeout)
 		}
-
-		se.Logger.Debug("Dropping [read]", "obj", se)
+		se.Logger.Debug("Dropping [read]", "obj", se, "err", err)
 		se.dropConnection()
 	}
 
@@ -132,15 +130,14 @@ func (se *signerEndpoint) WriteMessage(msg privvalproto.Message) (err error) {
 	deadline := time.Now().Add(se.timeoutReadWrite)
 	err = se.conn.SetWriteDeadline(deadline)
 	if err != nil {
+		se.dropConnection()
 		return
 	}
 
 	_, err = protoWriter.WriteMsg(&msg)
-	if _, ok := err.(timeoutError); ok {
-		if err != nil {
+	if err != nil {
+		if _, ok := err.(timeoutError); ok {
 			err = fmt.Errorf("%v: %w", err, ErrWriteTimeout)
-		} else {
-			err = fmt.Errorf("empty error: %w", ErrWriteTimeout)
 		}
 		se.dropConnection()
 	}
