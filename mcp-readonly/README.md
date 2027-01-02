@@ -1,8 +1,10 @@
 # Fluentum Read-Only MCP Server & Validator Kit
 
+[![Fluentum Read-Only MCP server](https://mcprush.com/badge/fluentum-read-only-mcp/card.svg)](https://mcprush.com/to/fluentum-read-only-mcp?ref=badge)
+
 Strictly read-only [Model Context Protocol (MCP)](https://modelcontextprotocol.io) stdio server and validator setup/monitoring kit for the Fluentum testnet (`fluentum-testnet-1`).
 
-> **Status:** Version 0.1.0 is prepared for publication to npm and the official MCP Registry. If the npm package is not available yet, follow the source build instructions below.
+> **Status:** Version 0.1.0 is published on npm as [`@fluentum/mcp-readonly`](https://www.npmjs.com/package/@fluentum/mcp-readonly) and listed in the official MCP Registry as `io.github.fluentum-chain/mcp-readonly`.
 > **Strictly Read-Only:** No signing, no key handling, no mnemonic input, no transaction broadcast, and no faucet calls. All runtime outbound HTTP requests are enforced to `GET`, HTTP redirects are rejected, and broadcast/signing/faucet/key paths are rejected by `src/readonly-guard.ts`.
 
 ## Install and Use
